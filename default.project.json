@@ -18,6 +18,9 @@
       "$ignoreUnknownInstances": true,
       "SkyboundLaunch": {
         "$path": "src/server/SkyboundLaunch.server.luau"
+      },
+      "SkyboundPets": {
+        "$path": "src/server/SkyboundPets.server.luau"
       }
     },
     "StarterPlayer": {

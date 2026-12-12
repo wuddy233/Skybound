@@ -35,6 +35,7 @@ local function check(player)
             locks[character] = {origin = pad.Position, untilTime = os.clock() + config.PadCooldown}
             -- Landing from above should allow rest, even at the center.
             if last and math.abs(last.Y - pad.Position.Y) < 6 and root.AssemblyLinearVelocity.Y > -6 then
+                character:SetAttribute("Launched", true)
                 launch:FireClient(player, character, pad.Parent.Name)
             end
             return

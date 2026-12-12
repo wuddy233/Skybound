@@ -59,16 +59,80 @@ return function(playerGui)
         end)
         Input.WindowFocusReleased:Connect(function() table.clear(held) end)
     end
+    local player = game:GetService("Players").LocalPlayer
+    local stats = box(gui,"TextButton","Flock",16,14,260,36,ink,14)
+    local gold = rgb(255,223,136)
+    stats.TextColor3, stats.TextSize = gold, 14
+    local release = script.Parent:WaitForChild("Release")
+    local carrying
+    local function letGo()
+        if carrying then release:FireServer() end
+    end
+    stats.Activated:Connect(letGo)
+    Input.InputBegan:Connect(function(key,processed)
+        if not processed and key.KeyCode == Enum.KeyCode.X then letGo() end
+    end)
+    local untilTime, message = 0, ""
+    local function refresh()
+        stats.AutoButtonColor = carrying ~= nil
+        stats.TextColor3 = carrying and mint or gold
+        if carrying then
+            stats.Text = carrying..(Input.TouchEnabled and "   /   点此放飞" or "   /   按 X 放飞")
+            return
+        end
+        local count = player:GetAttribute("Delivered") or 0
+        local tier = player:GetAttribute("WingTier") or 1
+        stats.Text = string.format("羽翼 %d   /   已交付 %d   /   金币 %d  +%d/s",tier,count,
+            player:GetAttribute("Coins") or 0,player:GetAttribute("Income") or 0)
+    end
+    for _,key in {"Delivered","WingTier","Coins","Income"} do
+        player:GetAttributeChangedSignal(key):Connect(refresh)
+    end
+    player:GetAttributeChangedSignal("Delivered"):Connect(function()
+        local n=player:GetAttribute("Delivered")
+        if n and n>0 then
+            message = (n==1 or n==4) and "交付成功！羽翼进阶，体力上限 +50" or "交付成功！家园已自动安排收益最高的鸟"
+            untilTime=time()+3.5
+        end
+    end)
+    refresh()
+    if Input.TouchEnabled then
+        local scale = Instance.new("UIScale",card)
+        local originalMinZoom = player.CameraMinZoomDistance
+        local function arrange()
+            local size = gui.AbsoluteSize
+            if size.X <= 0 or size.Y <= 0 then return end
+            -- Fit the wing tips and companion in a narrow portrait viewport.
+            player.CameraMinZoomDistance = size.X < size.Y and math.max(originalMinZoom,20) or originalMinZoom
+            local wide = size.X > size.Y and size.X >= 540
+            local anchor = wide and 0 or 0.5
+            local x = wide and 10 or 0
+            scale.Scale = wide and 0.86 or 1
+            card.AnchorPoint = Vector2.new(anchor,0)
+            card.Position = UDim2.new(anchor,x,0,6)
+            stats.AnchorPoint = card.AnchorPoint
+            stats.Position = UDim2.new(anchor,x,0,wide and 79 or 90)
+            stats.Size = UDim2.fromOffset(wide and 256 or 298,42)
+        end
+        stats.TextSize = 14
+        gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrange)
+        arrange()
+    end
     gui.Parent = playerGui
     local controls = Input.TouchEnabled and "按住上升  ·  松开滑翔  ·  按住俯冲" or "空格上升   /   松开滑翔   /   Q 俯冲"
-    local function update(mode,height,ratio,tips,route)
+    local function update(mode,height,energy,capacity,tips,route,pet)
+        local ratio=energy/capacity
+        if carrying~=pet then
+            carrying=pet
+            refresh()
+        end
         guide.Visible, guide.Text = not Input.TouchEnabled and route ~= nil, route or ""
         state.Text = mode
         altitude.Text = string.format("%d studs",math.round(height))
-        power.Text = string.format("体力 %d",math.round(ratio*100))
+        power.Text = string.format("%d / %d",math.round(energy),capacity)
         fill.Size = UDim2.fromScale(ratio,1)
         fill.BackgroundColor3 = ratio < 0.25 and rgb(255,173,80) or mint
-        hint.Text = (Input.TouchEnabled and route) or tips or controls
+        hint.Text = (Input.TouchEnabled and route) or (not pet and time()<untilTime and message) or tips or controls
     end
     return held, update
 end

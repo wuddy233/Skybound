@@ -6,11 +6,16 @@ local cfg = require(shared:WaitForChild("FlightConfig"))
 local held, display = require(shared:WaitForChild("FlightHud"))(player:WaitForChild("PlayerGui"))
 local course = workspace:WaitForChild("SkyboundCourse")
 local home = course:GetAttribute("Home")
+local life = require(shared:WaitForChild("SkyLife"))
+task.spawn(function() require(shared:WaitForChild("Flock"))(home) end)
+local function capacity()
+    return life.capacity(player:GetAttribute("WingTier") or 1,cfg.Stamina)
+end
 local nextIsland = {SkyboundCourse = "A", A = "B", B = "C"}
 local directions = {"正前", "右前", "右侧", "右后", "后方", "左后", "左侧", "左前"}
 local target
-local function routeTo(pos, height)
-    local goal = target and course:GetAttribute(target)
+local function routeTo(pos, height, carrying)
+    local goal = carrying and home or (target and course:GetAttribute(target))
     if not goal then return end
     local delta = (goal-pos) * Vector3.new(1,0,1)
     local distance = math.round(delta.Magnitude)
@@ -19,6 +24,10 @@ local function routeTo(pos, height)
     local forward = Vector3.yAxis:Cross(right)
     local angle = math.atan2(delta:Dot(right),delta:Dot(forward))
     local dir = directions[math.round(angle*4/math.pi)%8+1]
+    if carrying then
+        if distance <= 23 then return "家园上方   ·   降落到圆台交付" end
+        return string.format("返回家园   ·   %s %d   ·   高度 %d",dir,distance,math.max(0,math.round(height)))
+    end
     if distance < 15 and dy <= 0 then return target.." 岛   ·   松开上升，准备降落" end
     local vertical = dy > 0 and "上升 "..dy or "下降 "..(-dy)
     return string.format("%s 岛   ·   %s %d   ·   %s",target,dir,distance,vertical)
@@ -32,7 +41,7 @@ local function bind(model)
     local hum = model:WaitForChild("Humanoid")
     if player.Character ~= model or character == model then return end
     character, root, humanoid = model, hrp, hum
-    mode, elapsed, power = "地面", 0, cfg.Stamina
+    mode, elapsed, power = "地面", 0, capacity()
     local anchor = Instance.new("Attachment")
     anchor.Name, anchor.Parent = "FlightAnchor", root
     velocity = Instance.new("LinearVelocity")
@@ -79,11 +88,11 @@ run.PreSimulation:Connect(function(dt)
     elseif ground and (mode == "地面" or falling or math.abs(root.AssemblyLinearVelocity.Y) < 3) then
         velocity.Enabled = false
         mode = "地面"
-        power = math.min(cfg.Stamina, power + dt * cfg.Regen)
+        power = math.min(capacity(), power + dt * cfg.Regen)
         if height > 480 then
             tips = "已抵达 C 岛！"
         else
-            tips = power < cfg.Stamina and "落地恢复体力" or "走上青色蹦床起飞"
+            tips = power < capacity() and "落地恢复体力" or "踏上蹦床，靠近飞鸟自动捕捉"
         end
     elseif mode == "弹射" or mode == "滑翔" or mode == "上升" or mode == "俯冲" then
         local dive = held.Down or key(Enum.KeyCode.Q)
@@ -105,8 +114,12 @@ run.PreSimulation:Connect(function(dt)
     lastUpdate += dt
     if lastUpdate >= 0.05 then
         local route
-        if mode ~= "地面" and mode ~= "下坠" then route = routeTo(root.Position,height) end
-        display(mode,math.max(0,height),power/cfg.Stamina,tips,route)
+        local id = character:GetAttribute("Carrying")
+        if id or (mode ~= "地面" and mode ~= "下坠") then route = routeTo(root.Position,height,id) end
+        if id then
+            tips = "已捕捉 "..life.Species[id].name.."   ·   回家落地交付"
+        end
+        display(mode,math.max(0,height),power,capacity(),tips,route,id and life.Species[id].name)
         lastUpdate = 0
     end
 end)
