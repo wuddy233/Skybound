@@ -1,0 +1,35 @@
+{
+  "name": "Skybound",
+  "servePlaceIds": [85193588251702],
+  "servePort": 34872,
+  "tree": {
+    "$className": "DataModel",
+    "$ignoreUnknownInstances": true,
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "$ignoreUnknownInstances": true,
+      "Skybound": {
+        "$ignoreUnknownInstances": true,
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "$ignoreUnknownInstances": true,
+      "SkyboundLaunch": {
+        "$path": "src/server/SkyboundLaunch.server.luau"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "$ignoreUnknownInstances": true,
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "$ignoreUnknownInstances": true,
+        "SkyboundFlight": {
+          "$path": "src/client/SkyboundFlight.client.luau"
+        }
+      }
+    }
+  }
+}

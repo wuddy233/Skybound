@@ -1,0 +1,112 @@
+local player = game:GetService("Players").LocalPlayer
+local input = game:GetService("UserInputService")
+local run = game:GetService("RunService")
+local shared = game:GetService("ReplicatedStorage"):WaitForChild("Skybound")
+local cfg = require(shared:WaitForChild("FlightConfig"))
+local held, display = require(shared:WaitForChild("FlightHud"))(player:WaitForChild("PlayerGui"))
+local course = workspace:WaitForChild("SkyboundCourse")
+local home = course:GetAttribute("Home")
+local nextIsland = {SkyboundCourse = "A", A = "B", B = "C"}
+local directions = {"正前", "右前", "右侧", "右后", "后方", "左后", "左侧", "左前"}
+local target
+local function routeTo(pos, height)
+    local goal = target and course:GetAttribute(target)
+    if not goal then return end
+    local delta = (goal-pos) * Vector3.new(1,0,1)
+    local distance = math.round(delta.Magnitude)
+    local dy = math.round(goal.Y-home.Y-height)
+    local right = workspace.CurrentCamera.CFrame.RightVector
+    local forward = Vector3.yAxis:Cross(right)
+    local angle = math.atan2(delta:Dot(right),delta:Dot(forward))
+    local dir = directions[math.round(angle*4/math.pi)%8+1]
+    if distance < 15 and dy <= 0 then return target.." 岛   ·   松开上升，准备降落" end
+    local vertical = dy > 0 and "上升 "..dy or "下降 "..(-dy)
+    return string.format("%s 岛   ·   %s %d   ·   %s",target,dir,distance,vertical)
+end
+local launch = shared:WaitForChild("Launch")
+local character, root, humanoid, velocity
+local mode, elapsed, power = "地面", 0, cfg.Stamina
+
+local function bind(model)
+    local hrp = model:WaitForChild("HumanoidRootPart")
+    local hum = model:WaitForChild("Humanoid")
+    if player.Character ~= model or character == model then return end
+    character, root, humanoid = model, hrp, hum
+    mode, elapsed, power = "地面", 0, cfg.Stamina
+    local anchor = Instance.new("Attachment")
+    anchor.Name, anchor.Parent = "FlightAnchor", root
+    velocity = Instance.new("LinearVelocity")
+    velocity.Name = "FlightVelocity"
+    velocity.Enabled = false
+    velocity.Attachment0 = anchor
+    velocity.RelativeTo = Enum.ActuatorRelativeTo.World
+    velocity.ForceLimitsEnabled = true
+    velocity.MaxForce = root.AssemblyMass * 530
+    velocity.Parent = root
+end
+player.CharacterAdded:Connect(bind)
+if player.Character then task.spawn(bind,player.Character) end
+
+launch.OnClientEvent:Connect(function(model, origin)
+    if model ~= player.Character then return end
+    if model ~= character then bind(model) end
+    if model ~= character or humanoid.Health <= 0 then return end
+    velocity.Enabled = false
+    target = nextIsland[origin]
+    mode, elapsed = "弹射", 0
+    humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+    local speed = math.sqrt(2 * workspace.Gravity * cfg.LaunchHeight)
+    root:ApplyImpulse(Vector3.yAxis * root.AssemblyMass * (speed - root.AssemblyLinearVelocity.Y))
+end)
+
+local function key(code)
+    return not input:GetFocusedTextBox() and input:IsKeyDown(code)
+end
+local lastUpdate = 0
+run.PreSimulation:Connect(function(dt)
+    if not root or not root.Parent or not humanoid.Parent or humanoid.Health <= 0 or humanoid.Sit then
+        if velocity then velocity.Enabled = false end
+        mode = "地面"
+        return
+    end
+    elapsed += dt
+    local ground = humanoid.FloorMaterial ~= Enum.Material.Air
+    local falling = root.AssemblyLinearVelocity.Y <= 0
+    local height = root.Position.Y - home.Y - humanoid.HipHeight - root.Size.Y*0.5
+    local tips
+    if mode == "弹射" and (elapsed < 0.12 or not falling) then
+        tips = input.TouchEnabled and "按住上升，飞向浮岛" or "按住空格上升，WASD 控制方向"
+    elseif ground and (mode == "地面" or falling or math.abs(root.AssemblyLinearVelocity.Y) < 3) then
+        velocity.Enabled = false
+        mode = "地面"
+        power = math.min(cfg.Stamina, power + dt * cfg.Regen)
+        if height > 480 then
+            tips = "已抵达 C 岛！"
+        else
+            tips = power < cfg.Stamina and "落地恢复体力" or "走上青色蹦床起飞"
+        end
+    elseif mode == "弹射" or mode == "滑翔" or mode == "上升" or mode == "俯冲" then
+        local dive = held.Down or key(Enum.KeyCode.Q)
+        local climb = not dive and (held.Up or key(Enum.KeyCode.Space))
+        mode = dive and "俯冲" or climb and "上升" or "滑翔"
+        local y = dive and -cfg.Dive or climb and cfg.Climb or -cfg.Glide
+        power = math.max(0, power - dt * (climb and cfg.ClimbCost or cfg.GlideCost))
+        if power <= 0 then
+            mode = "下坠"
+            velocity.Enabled = false
+        else
+            velocity.MaxForce = root.AssemblyMass * 530
+            velocity.VectorVelocity = humanoid.MoveDirection * cfg.Speed + Vector3.yAxis*y
+            velocity.Enabled = true
+        end
+    else
+        tips = mode == "下坠" and "体力耗尽，落地后恢复" or "走上青色蹦床起飞"
+    end
+    lastUpdate += dt
+    if lastUpdate >= 0.05 then
+        local route
+        if mode ~= "地面" and mode ~= "下坠" then route = routeTo(root.Position,height) end
+        display(mode,math.max(0,height),power/cfg.Stamina,tips,route)
+        lastUpdate = 0
+    end
+end)
