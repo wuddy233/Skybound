@@ -27,8 +27,11 @@ return function(text,color,celebrate)
     label.Text,label.TextColor3,label.Parent=text,color,gui
     fade(label,{Position=label.Position-UDim2.fromOffset(0,50),TextTransparency=1,TextStrokeTransparency=1},1.55)
     if not celebrate then return end
-    audio.TimePosition=0
-    audio:Play()
+    if not player:GetAttribute("Muted") then
+        audio.TimePosition=0
+        audio:Play()
+    end
+    if player:GetAttribute("Lite") then return end
     for i=1,16 do
         local ray=Instance.new("Frame")
         local angle=math.pi*i/8

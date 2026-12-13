@@ -35,18 +35,26 @@ return function(home)
     local card=box(screen,"Frame","Card",0,0,444,540,ink)
     card.Active,card.AnchorPoint,card.Position=true,Vector2.new(0.5,0.5),UDim2.fromScale(0.5,0.5)
     local scale=Instance.new("UIScale",card)
-    local pets=box(card,"TextButton","Backpack",12,10,130,40,slate,"生产栏与背包")
-    local wings=box(card,"TextButton","Wings",150,10,116,40,slate,"羽翼进阶")
+    local pets=box(card,"TextButton","Backpack",12,10,58,40,slate,"背包")
+    local wings=box(card,"TextButton","Wings",74,10,58,40,slate,"羽翼")
+    local book=box(card,"TextButton","Book",136,10,58,40,slate,"图鉴")
+    local visit=box(card,"TextButton","Visit",198,10,58,40,slate,"互访")
+    local rewards=box(card,"TextButton","Rewards",260,10,58,40,slate,"奖励")
+    local store=box(card,"TextButton","Store",322,10,62,40,slate,"商店")
     local close=box(card,"TextButton","Close",390,10,42,40,slate,"×",26)
-    local status=box(card,"TextLabel","Save",272,10,116,40,nil,"",13,soft)
+    local status=box(card,"TextLabel","Save",330,54,105,30,nil,"",13,soft)
     status.TextXAlignment=Enum.TextXAlignment.Center
-    local balance=box(card,"TextLabel","Resources",16,54,412,30,nil,"",15,gold)
+    local balance=box(card,"TextLabel","Resources",16,54,312,30,nil,"",14,gold)
+    balance.TextScaled=true
+    local limit=Instance.new("UITextSizeConstraint",balance)
+    limit.MaxTextSize=14
     local info=box(card,"TextLabel","Hint",10,0,424,36,nil,"",14,mint)
+    info.TextWrapped=true
     info.TextXAlignment=Enum.TextXAlignment.Center
     local scroll=box(card,"ScrollingFrame","Content",12,88,420,404)
     scroll.ScrollBarThickness,scroll.ScrollBarImageColor3=4,soft
     scroll.ScrollingDirection=Enum.ScrollingDirection.Y
-    local flock=box(scroll,"Frame","Flock",0,0,412,482)
+    local flock=box(scroll,"Frame","Flock",0,0,412,212+54*#life.Species)
     local stages=box(scroll,"Frame","Stages",0,0,412,458)
     local function layout()
         local size=shade.AbsoluteSize
@@ -63,11 +71,18 @@ return function(home)
     local function note(text)
         info.Text,notice=text,time()+3
     end
+    local function hide()
+        if not screen.Enabled then return end
+        screen.Enabled,hud.Enabled=false,true
+        prompts(true)
+    end
+    local extraPages=require(shared:WaitForChild("HomePages"))(scroll,box,note,hide)
+    local journal=require(shared:WaitForChild("Journal"))(scroll,box,note)
     local function send(action,kind)
         if pending or not screen.Enabled or time()<stamp+0.35 then return end
         local revision=player:GetAttribute("HomeRevision")
         if not revision then note("正在读取存档") return end
-        if not life.atHome(player,home) then note("回到家园圆台落地后可操作") return end
+        if not life.atHome(player,home) then note("请回广场或自己的家园落地后操作") return end
         pending,stamp=true,time()
         remote:FireServer(revision,action,selected,kind)
     end
@@ -114,18 +129,30 @@ return function(home)
         local nextWing=life.Wings[tier+1]
         local ready=nextWing and attr("Feathers")>=nextWing.cost
         local atHome=life.atHome(player,home)
-        balance.Text=string.format("金币 %d  +%d/s     羽毛 %d     最高 %d studs",attr("Coins"),attr("Income"),attr("Feathers"),attr("BestHeight"))
+        local coins=attr("Coins")
+        local coinText=coins>=100000 and string.format("%.1f万",coins/10000) or tostring(coins)
+        balance.Text=string.format("金币 %s  +%d/s   羽毛 %d   最高 %d",coinText,attr("Income"),attr("Feathers"),attr("BestHeight"))
         status.Text=({practice="练习 · 不保存",loading="读取中",ready="自动存档",saved="已自动保存",retry="保存重试中"})[player:GetAttribute("SaveState")] or "读取中"
         status.TextColor3=(status.Text=="练习 · 不保存" or status.Text=="保存重试中") and gold or soft
-        wings.Text=ready and "羽翼可进阶" or "羽翼进阶"
+        wings.Text=ready and "进阶↑" or "羽翼"
+        rewards.Text=(attr("Day")>attr("ClaimDay") or attr("Day")>attr("GiftDay") and attr("GiftWait")==0) and "奖励•" or "奖励"
         if pending and time()-stamp>4 then pending=false note("请核对当前状态后再试") end
         if time()>=notice then
-            info.Text=not atHome and "当前仅可查看，回到家园圆台后可操作"
+            info.Text=page=="rewards" and "每日 08:00（北京时间）刷新，在线礼物需本局满 5 分钟。"
+                or page=="store" and "体验效果可叠加，再点一次即可关闭。"
+                or page=="book" and "首次交付点亮图鉴，重复交付增加收集数量。"
+                or page=="visit" and "落地后可传送，拜访时只能查看对方的生产栏。"
+                or not atHome and "当前仅可查看，请返回广场或自己的家园操作"
                 or pending and "处理中…"
                 or page=="pets" and "先选栏位，再点放入或替换。手动操作会关闭自动安排。"
                 or "生产中的飞鸟持续产出羽毛，进阶后体力上限提高。"
         end
-        if page=="pets" then
+        local height=extraPages(page)
+        local journalHeight=journal(page)
+        height=height or journalHeight
+        if height then
+            scroll.CanvasSize=UDim2.fromOffset(0,height)
+        elseif page=="pets" then
             local used={}
             for i,btn in slots do
                 local kind=attr("Perch"..i)
@@ -137,7 +164,7 @@ return function(home)
                     btn.Text=i.." 号栏 · 锁定\n"..upgrades.cost("Slots",i-life.Slots-1).." 金币"
                 elseif bird then
                     used[kind]=(used[kind] or 0)+1
-                    btn.Text=i.."  "..bird.name.."  #"..attr("BirdId"..i).."\n羽毛 "..attr("Progress"..i).." / "..bird.seconds.."s"
+                    btn.Text=i..(player:GetAttribute("Shiny"..i) and " ★" or "  ")..bird.name.."  #"..attr("BirdId"..i).."\n羽毛 "..attr("Progress"..i).." / "..bird.seconds.."s"
                 else
                     btn.Text=i.." 号栏\n空闲"
                 end
@@ -150,6 +177,10 @@ return function(home)
             remove.TextColor3=occupied and snow or soft
             remove.Interactable=occupied and not pending
             title.Text="宠物背包  ·  共 "..attr("Delivered").." 只      选中 "..selected.." 号栏"
+            if player:GetAttribute("Reserve") then
+                local a,b=life.Species[attr("Bonus1")],life.Species[attr("Bonus2")]
+                title.Text="候补生产  ·  "..(a and a.name or "空闲").."  /  "..(b and b.name or "空闲")
+            end
             for kind,row in rows do
                 local total=attr("Owned"..kind)
                 local free=total-(used[kind] or 0)
@@ -161,9 +192,10 @@ return function(home)
             end
         else
             local stage=life.Wings[tier]
-            current.Text=tier.." 阶  "..stage.name.."     体力 "..stage.stamina
+            local bonus=attr("Trained")
+            current.Text=tier.." 阶  "..stage.name.."   体力 "..(stage.stamina+bonus).."  (训练 +"..bonus..")"
             current.TextColor3=stage.color
-            target.Text=nextWing and ("下一阶  "..nextWing.name.."     体力 "..stage.stamina.." → "..nextWing.stamina) or "天空之翼已达到最高阶"
+            target.Text=nextWing and ("下一阶  "..nextWing.name.."     体力 "..(stage.stamina+bonus).." → "..(nextWing.stamina+bonus)) or "天空之翼已达到最高阶"
             fill.Size=UDim2.fromScale(nextWing and math.min(1,attr("Feathers")/nextWing.cost) or 1,1)
             promote.Text=not nextWing and "已满阶" or (ready and ("消耗 "..nextWing.cost.." 根羽毛进阶") or
                 ("还差 "..(nextWing.cost-attr("Feathers")).." 根羽毛"))
@@ -181,23 +213,20 @@ return function(home)
         page,notice=tab,0
         flock.Visible,stages.Visible=tab=="pets",tab=="wings"
         pets.TextColor3,wings.TextColor3=flock.Visible and mint or soft,stages.Visible and mint or soft
-        scroll.CanvasSize=UDim2.fromOffset(0,flock.Visible and 483 or 458)
+        book.TextColor3,visit.TextColor3=tab=="book" and mint or soft,tab=="visit" and mint or soft
+        rewards.TextColor3,store.TextColor3=tab=="rewards" and mint or soft,tab=="store" and mint or soft
+        if flock.Visible or stages.Visible then scroll.CanvasSize=UDim2.fromOffset(0,flock.Visible and flock.Size.Y.Offset or 458) end
         scroll.CanvasPosition=Vector2.zero
         render()
     end
-    local function hide()
-        if not screen.Enabled then return end
-        screen.Enabled,hud.Enabled=false,true
-        prompts(true)
-    end
     local function open(index)
         if not hud.Enabled then return end
-        if index and index<=upgrades.value(player,"Slots") then selected=index end
+        if index and index>0 and index<=upgrades.value(player,"Slots") then selected=index end
         hud.Enabled,screen.Enabled=false,true
         prompts(false)
         layout()
-        switch(index and "pets" or "wings")
-        if index and index>upgrades.value(player,"Slots") then note("请前往左侧金色升级台解锁生产栏") end
+        switch(index==0 and "visit" or index and "pets" or "wings")
+        if index and index>upgrades.value(player,"Slots") then note("请前往广场金色升级台解锁生产栏") end
     end
     prompts=garden.build(home,open)
     hud:WaitForChild("Flock").Activated:Connect(function()
@@ -205,6 +234,15 @@ return function(home)
     end)
     pets.Activated:Connect(function() switch("pets") end)
     wings.Activated:Connect(function() switch("wings") end)
+    book.Activated:Connect(function() switch("book") end)
+    visit.Activated:Connect(function() switch("visit") end)
+    rewards.Activated:Connect(function() switch("rewards") end)
+    store.Activated:Connect(function() switch("store") end)
+    hud:WaitForChild("Mission").Activated:Connect(function()
+        if not hud.Enabled then return end
+        open(selected)
+        switch("rewards")
+    end)
     close.Activated:Connect(hide)
     shade.Activated:Connect(hide)
     player.CharacterRemoving:Connect(hide)
@@ -220,7 +258,7 @@ return function(home)
         if result=="ok" then
             if action=="wing" then
                 feedback("进阶成功  ·  "..life.Wings[tier].name,life.Wings[tier].color,true)
-                note("进阶成功！体力上限提升至 "..life.Wings[tier].stamina)
+                note("进阶成功！体力上限提升至 "..(life.Wings[tier].stamina+(player:GetAttribute("Trained") or 0)))
             else
                 note(action=="auto" and "自动安排设置已更新" or "生产栏已更新，已切换为手动安排")
             end
@@ -236,4 +274,5 @@ return function(home)
         elapsed+=dt
         if elapsed>=0.15 then elapsed=0 render() end
     end)
+    return open
 end

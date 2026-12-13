@@ -1,7 +1,11 @@
-assert(game.PlaceId==85193588251702 and not game:GetService('RunService'):IsRunning())
-local archive = game.ServerStorage:WaitForChild("SkyboundArchive")
+-- The offline packager injects its own fresh Workspace and has no DataModel services.
+local archive
+if not offlinePackage then
+    assert(game.PlaceId==85193588251702 and not game:GetService('RunService'):IsRunning())
+    archive=game.ServerStorage:WaitForChild("SkyboundArchive")
+end
 local sp = workspace.SpawnLocation
-local center = workspace["中心"].pCylinder1.Position
+local center = workspace["中心"].pCylinder1.CFrame.Position
 local home = Vector3.new(center.X, 8.78, center.Z)
 assert(not workspace:FindFirstChild("SkyboundCourse"), "Course already exists")
 local course = Instance.new("Folder")
@@ -31,7 +35,8 @@ local function marker(p, text, range, height, tint)
     local title = Instance.new("TextLabel")
     title.Size, title.BackgroundColor3 = UDim2.fromScale(1,1), rgb(17,35,60)
     title.Text, title.TextColor3 = text, tint
-    title.TextSize, title.Font = 16, Enum.Font.GothamBold
+    title.TextSize=16
+    if not offlinePackage then title.Font=Enum.Font.GothamBold end
     title.BackgroundTransparency = 0.12
     Instance.new("UICorner", title).CornerRadius = UDim.new(1,0)
     title.Parent, board.Parent = board, p
@@ -80,7 +85,7 @@ island("C",Vector3.new(-32,500,-443),rgb(240,175,255),rgb(172,115,215),"C   ·  
 sp.Size, sp.Transparency = Vector3.new(6,0.2,6), 1
 sp.CFrame = CFrame.new(home+Vector3.new(0,-0.08,17))
 for _,decal in sp:GetChildren() do
-    if decal:IsA("Decal") then
+    if archive and decal:IsA("Decal") then
         archive:SetAttribute("SpawnDecalTransparency",decal.Transparency)
         decal.Transparency=1
     end

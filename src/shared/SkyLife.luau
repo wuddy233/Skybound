@@ -34,6 +34,7 @@ local Life = {
         {5, Vector3.new(5,459,-413), 14, 0.8},
     },
 }
+require(script.Parent:WaitForChild("Expedition")).populate(Life)
 function Life.path(index, t, home)
     local p = Life.Paths[index]
     local a = t*p[4] + index*2.4
@@ -44,12 +45,36 @@ end
 function Life.capacity(tier)
     return Life.Wings[tier].stamina
 end
+-- Keep the original flight course in front of the plaza. Number plots
+-- from the centre outwards, leaving the existing scenery clear.
+function Life.plot(home,index)
+    local column=(index-1)%9
+    local x=math.ceil(column/2)*(column%2==1 and -1 or 1)
+    return home+Vector3.new(x*64,0,180+math.floor((index-1)/9)*64)
+end
+
+function Life.altitudes(kind)
+    local low,high=math.huge,-math.huge
+    for _,path in Life.Paths do
+        if path[1]==kind then
+            low=math.min(low,path[2].Y)
+            high=math.max(high,path[2].Y)
+        end
+    end
+    if low==math.huge then return "暂无航线" end
+    return (low==high and tostring(low) or low.."–"..high).." studs"
+end
+
 function Life.atHome(player,home)
     local model=player.Character
     local root=model and model:FindFirstChild("HumanoidRootPart")
     local hum=model and model:FindFirstChildOfClass("Humanoid")
     if not root or not hum or hum.Health<=0 or hum.FloorMaterial==Enum.Material.Air then return false end
-    local d=root.Position-home
-    return d.Y>0 and d.Y<8 and Vector2.new(d.X,d.Z).Magnitude<=Life.HomeRadius
+    local function near(center)
+        local d=root.Position-center
+        return d.Y>0 and d.Y<8 and Vector2.new(d.X,d.Z).Magnitude<=Life.HomeRadius
+    end
+    local index=player:GetAttribute("HomePlot")
+    return near(home) or (index~=nil and near(Life.plot(home,index)))
 end
 return Life

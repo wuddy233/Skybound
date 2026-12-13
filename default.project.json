@@ -16,6 +16,9 @@
     "ServerScriptService": {
       "$className": "ServerScriptService",
       "$ignoreUnknownInstances": true,
+      "SkyIslands": {
+        "$path": "src/server/SkyIslands.luau"
+      },
       "SkyboundLaunch": {
         "$path": "src/server/SkyboundLaunch.server.luau"
       },

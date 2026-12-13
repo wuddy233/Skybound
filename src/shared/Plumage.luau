@@ -21,10 +21,11 @@ local function model(parent, name)
     return m
 end
 
-function Art.wings(parent,tier)
+function Art.wings(parent,tier,trailOn,skin,lite)
     local pair = model(parent,"Wings")
     local stage=Life.Wings[tier]
     local dark,bright=stage.dark,stage.color
+    if skin then dark,bright=rgb(210,62,101),rgb(255,209,132) end
     local scale=0.86+(tier-1)*0.105
     local sides,trails,sparks={},{},{}
     for _,sign in {-1,1} do
@@ -33,7 +34,7 @@ function Art.wings(parent,tier)
             shape(m,"Plume",v(length,width,0.23)*scale,
                 cf(v(x*sign,y,z)*scale)*rot(0,0,math.rad(angle)*sign),color)
         end
-        local count=5+math.floor(tier/2)
+        local count=lite and 3 or 5+math.floor(tier/2)
         for i=0,count do
             local f=i/count
             local angle = 30-63*f
@@ -47,7 +48,7 @@ function Art.wings(parent,tier)
         feather(0.56,0.33,0.41,1.47,0.27,31,gold)
         shape(m,"Gem",v(0.39,0.53,0.22)*scale,cf(sign*0.25,0.07,0.51),bright,Enum.Material.Neon)
         if tier>=3 then feather(2.48,1.49,-0.12,3.48,0.33,34,bright) end
-        if tier>=5 then
+        if (tier>=5 or trailOn) and not lite then
             feather(2.23,1.64,-0.21,2.65,0.27,43,white)
             local tip=shape(m,"Wingtip",v(0.23,0.28,0.24),
                 cf(v(sign*3.89,2.44,-0.12)*scale),bright,Enum.Material.Neon)
@@ -55,8 +56,8 @@ function Art.wings(parent,tier)
             b.Position=v(-sign*0.45,-0.54,0)
             local trail=Instance.new("Trail")
             trail.Attachment0,trail.Attachment1=a,b
-            trail.LightEmission,trail.Lifetime=0.72,0.18+0.05*(tier-5)
-            trail.Color,trail.Transparency=ColorSequence.new(white,bright),NumberSequence.new(0.25,1)
+            trail.LightEmission,trail.Lifetime=0.72,trailOn and 0.72 or 0.18+0.05*(tier-5)
+            trail.Color,trail.Transparency=ColorSequence.new(trailOn and gold or white,bright),NumberSequence.new(0.25,1)
             trail.Enabled,trail.Parent=false,tip
             table.insert(trails,trail)
             if tier>=6 then
@@ -88,7 +89,7 @@ function Art.wings(parent,tier)
     end
 end
 
-function Art.bird(parent,id,scale)
+function Art.bird(parent,id,scale,shiny)
     local s=Life.Species[id]
     local m=model(parent,s.name)
     local function ball(name,x,y,z,a,b,c,color,pose)
@@ -111,10 +112,23 @@ function Art.bird(parent,id,scale)
         end
     end
     ball("Tuft",0,1.64,-0.53,0.42,id==5 and 1.5 or 0.79,0.44,id==5 and gold or s.color,rot(0.55,0,0))
-    if id==5 then
+    if shiny then
+        for j=1,4 do
+            local a=math.pi*j/2
+            ball("Starlight",math.cos(a)*0.68,2.33,math.sin(a)*0.68-0.5,0.32,0.5,0.32,gold).Material=Enum.Material.Neon
+        end
+    end
+    if id==5 or id>=25 then
         for _,x in {-0.45,0,0.45} do
             ball("Streamer",x,-0.22,2.34,0.45,0.32,3.25,gold,rot(0.18,x*0.7,0))
         end
+    end
+    if id>=13 and id<=18 then
+        for _,sign in {-1,1} do
+            ball("Ear",sign*0.74,1.61,-0.59,0.51,1.15,0.46,s.color,rot(0,0,-sign*0.4))
+        end
+    elseif id>=19 and id<=24 then
+        ball("Mask",0,1.17,-1.36,1.96,0.27,0.21,s.accent)
     end
     m:ScaleTo(scale)
     return m,function(pose,t,rest)

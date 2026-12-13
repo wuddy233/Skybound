@@ -62,9 +62,37 @@ return function(playerGui)
     local player = game:GetService("Players").LocalPlayer
     local stats = box(gui,"TextButton","Flock",16,14,260,36,ink,14)
     local gold = rgb(255,223,136)
+    local mission=box(gui,"TextButton","Mission",16,76,260,48,ink,12)
+    local expedition=require(script.Parent:WaitForChild("Expedition"))
+    mission.TextColor3,mission.TextSize=mint,14
+    local burst=box(gui,"TextButton","Burst",0,0,102,42,ink,14)
+    burst.AnchorPoint,burst.Position=Vector2.new(1,0),UDim2.new(1,-12,0,12)
+    burst.TextColor3=mint
+    burst.Activated:Connect(function() held.Burst=true end)
+    local explore=box(gui,"TextButton","Explore",0,0,102,40,ink,14)
+    explore.AnchorPoint,explore.Position=Vector2.new(1,0),UDim2.new(1,-12,0,60)
+    local train=script.Parent:WaitForChild("Train")
+    local ring=require(script.Parent:WaitForChild("WindRing"))
+    local upgrades=require(script.Parent:WaitForChild("Upgrades"))
+    local perks=script.Parent:WaitForChild("Perks")
+    explore.Activated:Connect(function()
+        perks:FireServer(player:GetAttribute("HomeRevision"),"explore")
+    end)
     stats.TextColor3, stats.TextSize = gold, 14
     local release = script.Parent:WaitForChild("Release")
     local feedback=require(script.Parent:WaitForChild("Feedback"))
+    train.OnClientEvent:Connect(function(code)
+        if code=="full" then feedback("训练已满  ·  进阶后可继续",gold) end
+    end)
+    local function trained() return player:GetAttribute("Trained") or 0 end
+    local before=trained()
+    player:GetAttributeChangedSignal("Trained"):Connect(function()
+        local value=trained()
+        if value>before and player.Character and player.Character:GetAttribute("TrainingStart") then
+            feedback("体力上限 +"..(value-before),mint)
+        end
+        before=value
+    end)
     local carrying
     stats.TextWrapped=true
     stats.Size=UDim2.fromOffset(260,58)
@@ -93,9 +121,21 @@ return function(playerGui)
     for _,key in {"WingTier","Coins","Income","Feathers","SaveState"} do
         player:GetAttributeChangedSignal(key):Connect(refresh)
     end
-    script.Parent:WaitForChild("Reward").OnClientEvent:Connect(function(kind,slot)
+    local life=require(script.Parent:WaitForChild("SkyLife"))
+    player:GetAttributeChangedSignal("Step"):Connect(function()
+        local step=player:GetAttribute("Step")
+        if step==6 then feedback("A 岛首登  +300 金币",gold)
+        elseif step==7 then feedback("获得闪耀春风信使",gold,true) end
+    end)
+    script.Parent:WaitForChild("Reward").OnClientEvent:Connect(function(kind,slot,first,shiny)
         message=slot and ("交付成功！已放入 "..slot.." 号生产栏") or "交付成功！已收入宠物背包"
-        feedback(message,mint,true)
+        if shiny then
+            feedback("闪耀  ·  "..life.Species[kind].name.."   产币 ×2",gold,true)
+        elseif first then
+            feedback("图鉴点亮  ·  "..life.Species[kind].name,life.Species[kind].color,true)
+        else
+            feedback(message,mint,true)
+        end
         untilTime=time()+3.5
     end)
     local previous,earned,last=nil,0,0
@@ -136,7 +176,13 @@ return function(playerGui)
             card.Position = UDim2.new(anchor,x,0,6)
             stats.AnchorPoint = card.AnchorPoint
             stats.Position = UDim2.new(anchor,x,0,wide and 79 or 90)
-            stats.Size = UDim2.fromOffset(wide and 256 or 298,50)
+            stats.Size = UDim2.fromOffset(wide and 256 or 298,46)
+            mission.AnchorPoint=card.AnchorPoint
+            mission.Position=UDim2.new(anchor,x,0,wide and 128 or 139)
+            mission.Size=UDim2.fromOffset(wide and 256 or 298,42)
+            burst.Position=wide and UDim2.new(1,-12,0,12) or UDim2.new(1,-12,0,188)
+            explore.Position=wide and UDim2.new(1,-12,0,60) or UDim2.new(0,12,0,188)
+            explore.AnchorPoint=Vector2.new(wide and 1 or 0,0)
         end
         stats.TextSize = 13
         gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrange)
@@ -150,12 +196,35 @@ return function(playerGui)
             carrying=pet
             refresh()
         end
+        local step=player:GetAttribute("Step") or 0
+        local zone=expedition.Zones[expedition.zone(height)]
+        local weather=expedition.weather(workspace:GetServerTimeNow(),height)
+        mission.TextColor3=zone[3]
+        mission.Text=zone[2].."   ·   "..weather.."   /   奖励\n"..(step<7 and ((step+1).."/7  "..expedition.Tasks[step+1]) or zone[4])
+        local active=mode=="气流训练"
+        explore.Visible=not active
+        local exploring=player:GetAttribute("Explore")
+        explore.Text=exploring and "探路 · 不抓" or "自动捕捉"
+        explore.TextColor3=exploring and gold or mint
+        burst.Visible=not active and (player:GetAttribute("WingTier") or 1)>=2
+        local cooldown=math.ceil((held.NextBurst or 0)-time())
+        burst.Text=cooldown>0 and ("疾风 "..cooldown.."s") or (Input.TouchEnabled and "疾风" or "疾风  [R]")
         guide.Visible, guide.Text = not Input.TouchEnabled and route ~= nil, route or ""
         state.Text = mode
         altitude.Text = string.format("%d studs",math.round(height))
         power.Text = string.format("%d / %d",math.round(energy),capacity)
         fill.Size = UDim2.fromScale(ratio,1)
         fill.BackgroundColor3 = ratio < 0.25 and rgb(255,173,80) or mint
+        if active then
+            local percent=player:GetAttribute("TrainingProgress") or 0
+            local limit=ring.limit(capacity-trained())
+            local speed=upgrades.value(player,"Training")
+            altitude.Text="已练 +"..trained().." / "..limit
+            fill.Size,fill.BackgroundColor3=UDim2.fromScale(percent/100,1),gold
+            hint.Text=string.format("训练效率 %d%%   ·   下次体力上限 +1   %d%%",speed,percent)
+            mission.Text="环形气流   ·   自动训练中\n"..(Input.TouchEnabled and "松开再推摇杆或点上升、俯冲飞出" or "松开再按方向键、空格或 Q 飞出")
+            return
+        end
         hint.Text = player:GetAttribute("SaveState")=="loading" and "正在加载家园，完成后即可起飞" or (Input.TouchEnabled and route) or (not pet and time()<untilTime and message) or tips or controls
     end
     return held, update
