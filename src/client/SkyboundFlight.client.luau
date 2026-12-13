@@ -10,8 +10,9 @@ local home = course:GetAttribute("Home")
 local life = require(shared:WaitForChild("SkyLife"))
 task.spawn(function() require(shared:WaitForChild("Flock"))(home) end)
 task.spawn(function() require(shared:WaitForChild("UpgradePanel"))(home) end)
+task.spawn(function() require(shared:WaitForChild("HomePanel"))(home) end)
 local function capacity()
-    return life.capacity(player:GetAttribute("WingTier") or 1,cfg.Stamina)
+    return life.capacity(player:GetAttribute("WingTier") or 1)
 end
 local nextIsland = {SkyboundCourse = "A", A = "B", B = "C"}
 local directions = {"正前", "右前", "右侧", "右后", "后方", "左后", "左侧", "左前"}
@@ -38,6 +39,9 @@ local launch = shared:WaitForChild("Launch")
 local character, root, humanoid, velocity
 local mode, elapsed, power = "地面", 0, cfg.Stamina
 
+player:GetAttributeChangedSignal("WingTier"):Connect(function()
+    if mode=="地面" then power=capacity() end
+end)
 local function bind(model)
     local hrp = model:WaitForChild("HumanoidRootPart")
     local hum = model:WaitForChild("Humanoid")
@@ -85,6 +89,7 @@ run.PreSimulation:Connect(function(dt)
     local falling = root.AssemblyLinearVelocity.Y <= 0
     local height = root.Position.Y - home.Y - humanoid.HipHeight - root.Size.Y*0.5
     local tips
+    local nextWing=life.Wings[(player:GetAttribute("WingTier") or 1)+1]
     if mode == "弹射" and (elapsed < 0.12 or not falling) then
         tips = input.TouchEnabled and "按住上升，飞向浮岛" or "按住空格上升，WASD 控制方向"
     elseif ground and (mode == "地面" or falling or math.abs(root.AssemblyLinearVelocity.Y) < 3) then
@@ -93,6 +98,8 @@ run.PreSimulation:Connect(function(dt)
         power = math.min(capacity(), power + dt * upgrades.value(player,"Regen"))
         if height > 480 then
             tips = "已抵达 C 岛！"
+        elseif nextWing and (player:GetAttribute("Feathers") or 0)>=nextWing.cost and life.atHome(player,home) then
+            tips = "羽毛够了！打开家园 → 羽翼，消耗 "..nextWing.cost.." 根进阶"
         elseif (root.Position-home).Magnitude <= life.HomeRadius and upgrades.level(player,"Launch")==0
             and (player:GetAttribute("Coins") or 0) >= upgrades.Items.Launch.price then
             tips = "金币够了！前往金色升级台提升蹦床高度"

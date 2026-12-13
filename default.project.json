@@ -19,6 +19,12 @@
       "SkyboundLaunch": {
         "$path": "src/server/SkyboundLaunch.server.luau"
       },
+      "SkyboundData": {
+        "$path": "src/server/SkyboundData.luau"
+      },
+      "Economy": {
+        "$path": "src/server/Economy.luau"
+      },
       "SkyboundPets": {
         "$path": "src/server/SkyboundPets.server.luau"
       }

@@ -64,7 +64,11 @@ return function(playerGui)
     local gold = rgb(255,223,136)
     stats.TextColor3, stats.TextSize = gold, 14
     local release = script.Parent:WaitForChild("Release")
+    local feedback=require(script.Parent:WaitForChild("Feedback"))
     local carrying
+    stats.TextWrapped=true
+    stats.Size=UDim2.fromOffset(260,58)
+    power.TextSize=13
     local function letGo()
         if carrying then release:FireServer() end
     end
@@ -74,27 +78,47 @@ return function(playerGui)
     end)
     local untilTime, message = 0, ""
     local function refresh()
-        stats.AutoButtonColor = carrying ~= nil
+        stats.AutoButtonColor = true
         stats.TextColor3 = carrying and mint or gold
         if carrying then
             stats.Text = carrying..(Input.TouchEnabled and "   /   点此放飞" or "   /   按 X 放飞")
             return
         end
-        local count = player:GetAttribute("Delivered") or 0
-        local tier = player:GetAttribute("WingTier") or 1
-        stats.Text = string.format("羽翼 %d   /   已交付 %d   /   金币 %d  +%d/s",tier,count,
-            player:GetAttribute("Coins") or 0,player:GetAttribute("Income") or 0)
+        local status=player:GetAttribute("SaveState")
+        local suffix=({practice="家园 · 练习不保存",retry="家园 · 保存重试中",loading="读取中"})[status] or "打开家园"
+        stats.Text=string.format("金币 %d  +%d/s    羽毛 %d\n羽翼 %d 阶    ·    %s",
+            player:GetAttribute("Coins") or 0,player:GetAttribute("Income") or 0,
+            player:GetAttribute("Feathers") or 0,player:GetAttribute("WingTier") or 1,suffix)
     end
-    for _,key in {"Delivered","WingTier","Coins","Income"} do
+    for _,key in {"WingTier","Coins","Income","Feathers","SaveState"} do
         player:GetAttributeChangedSignal(key):Connect(refresh)
     end
-    player:GetAttributeChangedSignal("Delivered"):Connect(function()
-        local n=player:GetAttribute("Delivered")
-        if n and n>0 then
-            message = (n==1 or n==4) and "交付成功！羽翼进阶，体力上限 +50" or "交付成功！家园已自动安排收益最高的鸟"
-            untilTime=time()+3.5
-        end
+    script.Parent:WaitForChild("Reward").OnClientEvent:Connect(function(kind,slot)
+        message=slot and ("交付成功！已放入 "..slot.." 号生产栏") or "交付成功！已收入宠物背包"
+        feedback(message,mint,true)
+        untilTime=time()+3.5
     end)
+    local previous,earned,last=nil,0,0
+    local feathers
+    local function track()
+        local coins=player:GetAttribute("Coins") or 0
+        local count=player:GetAttribute("Feathers") or 0
+        if player:GetAttribute("HomeRevision") and player:GetAttribute("SaveState")~="loading" then
+            if previous then earned+=math.max(0,coins-previous) end
+            if feathers and count>feathers then
+                feedback("羽毛 +"..(count-feathers),mint)
+                last=time()
+            elseif earned>0 and time()-last>=5 and gui.Enabled and not carrying then
+                feedback("金币 +"..earned,gold)
+                earned,last=0,time()
+            end
+            previous,feathers=coins,count
+        end
+    end
+    for _,key in {"HomeRevision","Coins","Feathers","SaveState"} do
+        player:GetAttributeChangedSignal(key):Connect(track)
+    end
+    track()
     refresh()
     if Input.TouchEnabled then
         local scale = Instance.new("UIScale",card)
@@ -112,9 +136,9 @@ return function(playerGui)
             card.Position = UDim2.new(anchor,x,0,6)
             stats.AnchorPoint = card.AnchorPoint
             stats.Position = UDim2.new(anchor,x,0,wide and 79 or 90)
-            stats.Size = UDim2.fromOffset(wide and 256 or 298,42)
+            stats.Size = UDim2.fromOffset(wide and 256 or 298,50)
         end
-        stats.TextSize = 14
+        stats.TextSize = 13
         gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrange)
         arrange()
     end
@@ -132,7 +156,7 @@ return function(playerGui)
         power.Text = string.format("%d / %d",math.round(energy),capacity)
         fill.Size = UDim2.fromScale(ratio,1)
         fill.BackgroundColor3 = ratio < 0.25 and rgb(255,173,80) or mint
-        hint.Text = (Input.TouchEnabled and route) or (not pet and time()<untilTime and message) or tips or controls
+        hint.Text = player:GetAttribute("SaveState")=="loading" and "正在加载家园，完成后即可起飞" or (Input.TouchEnabled and route) or (not pet and time()<untilTime and message) or tips or controls
     end
     return held, update
 end

@@ -23,6 +23,7 @@ local function check(player)
     if not root or not humanoid or humanoid.Health <= 0 or humanoid.Sit then return end
     local last = previous[character]
     previous[character] = root.Position
+    if not last or not player:GetAttribute("HomeRevision") then return end
     local lock = locks[character]
     if lock then
         local offset = root.Position - lock.origin
@@ -34,7 +35,7 @@ local function check(player)
         if offset.Y > 0 and offset.Y < 6 and Vector2.new(offset.X, offset.Z).Magnitude < config.PadRadius then
             locks[character] = {origin = pad.Position, untilTime = os.clock() + config.PadCooldown}
             -- Landing from above should allow rest, even at the center.
-            if last and math.abs(last.Y - pad.Position.Y) < 6 and root.AssemblyLinearVelocity.Y > -6 then
+            if math.abs(last.Y - pad.Position.Y) < 6 and root.AssemblyLinearVelocity.Y > -6 then
                 character:SetAttribute("Launched", true)
                 launch:FireClient(player, character, pad.Parent.Name)
             end

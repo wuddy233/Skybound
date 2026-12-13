@@ -3,11 +3,21 @@ local rgb = Color3.fromRGB
 local Life = {
     Radius = 14, Respawn = 12, HomeRadius = 28, Slots = 3,
     Species = {
-        {name="蜜羽雀", color=rgb(255,162,48), accent=rgb(197,65,36), income=5},
-        {name="晴空蓝鸟", color=rgb(60,191,255), accent=rgb(45,75,197), income=10},
-        {name="翡翠鹦鹉", color=rgb(55,217,154), accent=rgb(0,114,113), income=25},
-        {name="暮光隼", color=rgb(194,144,255), accent=rgb(80,53,156), income=60},
-        {name="云冠灵鸟", color=rgb(255,233,151), accent=rgb(234,113,50), income=150},
+        {name="蜜羽雀", color=rgb(255,162,48), accent=rgb(197,65,36), income=5, quality="普通", seconds=45},
+        {name="晴空蓝鸟", color=rgb(60,191,255), accent=rgb(45,75,197), income=10, quality="优良", seconds=35},
+        {name="翡翠鹦鹉", color=rgb(55,217,154), accent=rgb(0,114,113), income=25, quality="稀有", seconds=25},
+        {name="暮光隼", color=rgb(194,144,255), accent=rgb(80,53,156), income=60, quality="史诗", seconds=18},
+        {name="云冠灵鸟", color=rgb(255,233,151), accent=rgb(234,113,50), income=150, quality="传说", seconds=12},
+    },
+    Wings = {
+        {name="初生羽翼", cost=0,   stamina=100,  color=rgb(51,220,211), dark=rgb(32,99,165)},
+        {name="幼鸟羽翼", cost=1,   stamina=150,  color=rgb(126,147,255), dark=rgb(56,72,182)},
+        {name="展翅羽翼", cost=5,   stamina=220,  color=rgb(105,232,165), dark=rgb(11,122,119)},
+        {name="苍风羽翼", cost=15,  stamina=320,  color=rgb(163,231,255), dark=rgb(45,119,221)},
+        {name="黄金羽翼", cost=40,  stamina=450,  color=rgb(255,188,52), dark=rgb(174,70,29)},
+        {name="灵光羽翼", cost=100, stamina=650,  color=rgb(255,148,204), dark=rgb(180,55,152)},
+        {name="星辰羽翼", cost=250, stamina=900,  color=rgb(193,142,255), dark=rgb(66,43,159)},
+        {name="天空之翼", cost=600, stamina=1300, color=rgb(255,240,176), dark=rgb(71,167,233)},
     },
     -- Species, center relative to the home launch pad, orbit radius, angular velocity.
     Paths = {
@@ -31,10 +41,15 @@ function Life.path(index, t, home)
     local position = home + p[2] + Vector3.new(math.cos(a)*p[3], 2*math.sin(2*a), math.sin(a)*p[3])
     return position, facing
 end
-function Life.tier(delivered)
-    return delivered >= 4 and 3 or delivered >= 1 and 2 or 1
+function Life.capacity(tier)
+    return Life.Wings[tier].stamina
 end
-function Life.capacity(tier, base)
-    return base + 50 * (tier-1)
+function Life.atHome(player,home)
+    local model=player.Character
+    local root=model and model:FindFirstChild("HumanoidRootPart")
+    local hum=model and model:FindFirstChildOfClass("Humanoid")
+    if not root or not hum or hum.Health<=0 or hum.FloorMaterial==Enum.Material.Air then return false end
+    local d=root.Position-home
+    return d.Y>0 and d.Y<8 and Vector2.new(d.X,d.Z).Magnitude<=Life.HomeRadius
 end
 return Life

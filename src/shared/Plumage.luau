@@ -23,18 +23,19 @@ end
 
 function Art.wings(parent,tier)
     local pair = model(parent,"Wings")
-    local dark = ({rgb(32,99,165),rgb(56,72,182),rgb(174,70,29)})[tier]
-    local bright = ({rgb(51,220,211),rgb(126,147,255),rgb(255,188,52)})[tier]
-    local scale = 0.86+(tier-1)*0.21
-    local sides = {}
+    local stage=Life.Wings[tier]
+    local dark,bright=stage.dark,stage.color
+    local scale=0.86+(tier-1)*0.105
+    local sides,trails,sparks={},{},{}
     for _,sign in {-1,1} do
         local m = model(pair,"Fan")
         local function feather(x,y,z,length,width,angle,color)
             shape(m,"Plume",v(length,width,0.23)*scale,
                 cf(v(x*sign,y,z)*scale)*rot(0,0,math.rad(angle)*sign),color)
         end
-        for i=0,5 do
-            local f = i/5
+        local count=5+math.floor(tier/2)
+        for i=0,count do
+            local f=i/count
             local angle = 30-63*f
             local x,y = 2.58-1.34*f,1.09-1.85*f
             local length = 3.1-1.45*f
@@ -45,10 +46,38 @@ function Art.wings(parent,tier)
         feather(1.02,0.58,0.31,2.34,0.37,32,bright)
         feather(0.56,0.33,0.41,1.47,0.27,31,gold)
         shape(m,"Gem",v(0.39,0.53,0.22)*scale,cf(sign*0.25,0.07,0.51),bright,Enum.Material.Neon)
+        if tier>=3 then feather(2.48,1.49,-0.12,3.48,0.33,34,bright) end
+        if tier>=5 then
+            feather(2.23,1.64,-0.21,2.65,0.27,43,white)
+            local tip=shape(m,"Wingtip",v(0.23,0.28,0.24),
+                cf(v(sign*3.89,2.44,-0.12)*scale),bright,Enum.Material.Neon)
+            local a,b=Instance.new("Attachment",tip),Instance.new("Attachment",tip)
+            b.Position=v(-sign*0.45,-0.54,0)
+            local trail=Instance.new("Trail")
+            trail.Attachment0,trail.Attachment1=a,b
+            trail.LightEmission,trail.Lifetime=0.72,0.18+0.05*(tier-5)
+            trail.Color,trail.Transparency=ColorSequence.new(white,bright),NumberSequence.new(0.25,1)
+            trail.Enabled,trail.Parent=false,tip
+            table.insert(trails,trail)
+            if tier>=6 then
+                local sparkle=Instance.new("ParticleEmitter")
+                sparkle.Texture="rbxasset://textures/particles/sparkles_main.dds"
+                sparkle.Color,sparkle.LightEmission=trail.Color,0.95
+                sparkle.Lifetime,sparkle.Speed=NumberRange.new(0.28,0.56),NumberRange.new(0.3,1.8)
+                sparkle.Rate,sparkle.Size=4*(tier-4),NumberSequence.new(0.37,0)
+                sparkle.Enabled,sparkle.Parent=false,a
+                table.insert(sparks,sparkle)
+            end
+        end
         sides[sign]=m
     end
-    local spread = 0
+    local spread,air = 0,false
     return pair,function(root,t,flight,dt)
+        if air~=flight then
+            air=flight
+            for _,obj in trails do obj.Enabled=air end
+            for _,obj in sparks do obj.Enabled=air end
+        end
         spread += ((flight and 1 or 0)-spread)*(1-math.exp(-dt*10))
         local beat = math.sin(t*(flight and 8 or 3))
         for sign,wing in sides do

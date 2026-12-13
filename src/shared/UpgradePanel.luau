@@ -33,6 +33,7 @@ return function(home)
     local gui=player:WaitForChild("PlayerGui")
     local hud=gui:WaitForChild("SkyboundHUD")
     local buy=shared:WaitForChild("BuyUpgrade")
+    local feedback=require(shared:WaitForChild("Feedback"))
     local prompt=require(shared:WaitForChild("UpgradeStation"))(home)
     local screen=Instance.new("ScreenGui")
     screen.Name,screen.DisplayOrder,screen.ResetOnSpawn="UpgradeShop",12,false
@@ -166,7 +167,8 @@ return function(home)
         if time()>=noticeUntil then
             local income=player:GetAttribute("Income") or 0
             info.TextColor3=soft
-            info.Text=income>0 and ("家园每秒产出 "..income.." 金币   ·   仅本局有效") or "先带一只鸟回家赚取金币   ·   仅本局有效"
+            info.Text=income>0 and ("家园每秒产出 "..income.." 金币") or "交付飞鸟并放入生产栏赚取金币"
+            if player:GetAttribute("SaveState")=="practice" then info.Text..="  ·  练习模式" end
         end
     end
 
@@ -180,8 +182,11 @@ return function(home)
             refresh()
         end
     end
+    hud:GetPropertyChangedSignal("Enabled"):Connect(function()
+        prompt.Enabled=hud.Enabled
+    end)
     prompt.Triggered:Connect(function()
-        if upgrades.near(player,home) then toggle(true) end
+        if hud.Enabled and upgrades.near(player,home) then toggle(true) end
     end)
     close.Activated:Connect(function() toggle(false) end)
     shade.Activated:Connect(function() toggle(false) end)
@@ -194,6 +199,7 @@ return function(home)
         if key~=pending then return end
         pending=nil
         if status=="ok" then
+            feedback(upgrades.Items[key].name.."  +"..upgrades.Items[key].step,gold,true)
             note(string.format("%s已升至 %d 级，花费 %d 金币",upgrades.Items[key].name,level,cost),mint)
         else
             local errors={far="请回到升级台旁",poor="金币不足",max="已经满级",changed="等级已变更，请重新选择"}
