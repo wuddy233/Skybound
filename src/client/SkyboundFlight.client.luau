@@ -3,11 +3,13 @@ local input = game:GetService("UserInputService")
 local run = game:GetService("RunService")
 local shared = game:GetService("ReplicatedStorage"):WaitForChild("Skybound")
 local cfg = require(shared:WaitForChild("FlightConfig"))
+local upgrades = require(shared:WaitForChild("Upgrades"))
 local held, display = require(shared:WaitForChild("FlightHud"))(player:WaitForChild("PlayerGui"))
 local course = workspace:WaitForChild("SkyboundCourse")
 local home = course:GetAttribute("Home")
 local life = require(shared:WaitForChild("SkyLife"))
 task.spawn(function() require(shared:WaitForChild("Flock"))(home) end)
+task.spawn(function() require(shared:WaitForChild("UpgradePanel"))(home) end)
 local function capacity()
     return life.capacity(player:GetAttribute("WingTier") or 1,cfg.Stamina)
 end
@@ -64,7 +66,7 @@ launch.OnClientEvent:Connect(function(model, origin)
     target = nextIsland[origin]
     mode, elapsed = "弹射", 0
     humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
-    local speed = math.sqrt(2 * workspace.Gravity * cfg.LaunchHeight)
+    local speed = math.sqrt(2 * workspace.Gravity * upgrades.value(player,"Launch"))
     root:ApplyImpulse(Vector3.yAxis * root.AssemblyMass * (speed - root.AssemblyLinearVelocity.Y))
 end)
 
@@ -88,9 +90,12 @@ run.PreSimulation:Connect(function(dt)
     elseif ground and (mode == "地面" or falling or math.abs(root.AssemblyLinearVelocity.Y) < 3) then
         velocity.Enabled = false
         mode = "地面"
-        power = math.min(capacity(), power + dt * cfg.Regen)
+        power = math.min(capacity(), power + dt * upgrades.value(player,"Regen"))
         if height > 480 then
             tips = "已抵达 C 岛！"
+        elseif (root.Position-home).Magnitude <= life.HomeRadius and upgrades.level(player,"Launch")==0
+            and (player:GetAttribute("Coins") or 0) >= upgrades.Items.Launch.price then
+            tips = "金币够了！前往金色升级台提升蹦床高度"
         else
             tips = power < capacity() and "落地恢复体力" or "踏上蹦床，靠近飞鸟自动捕捉"
         end
@@ -105,7 +110,7 @@ run.PreSimulation:Connect(function(dt)
             velocity.Enabled = false
         else
             velocity.MaxForce = root.AssemblyMass * 530
-            velocity.VectorVelocity = humanoid.MoveDirection * cfg.Speed + Vector3.yAxis*y
+            velocity.VectorVelocity = humanoid.MoveDirection * upgrades.value(player,"Speed") + Vector3.yAxis*y
             velocity.Enabled = true
         end
     else

@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local shared = script.Parent
 local life = require(shared:WaitForChild("SkyLife"))
+local upgrades = require(shared:WaitForChild("Upgrades"))
 local art = require(shared:WaitForChild("Plumage"))
 
 return function(home)
@@ -72,7 +73,7 @@ return function(home)
                 birds[i]=nil
             end
         end
-        for i=1,life.Slots do
+        for i=1,upgrades.value(me,"Slots") do
             local id=me:GetAttribute("Perch"..i)
             if id and (not perches[i] or perches[i].id~=id) then
                 clear(perches[i])
@@ -91,7 +92,7 @@ return function(home)
             b.step(CFrame.lookAt(pos,pos+dir),t+i)
         end
         for i,b in perches do
-            local pt=home+Vector3.new(14,1.18+0.08*math.sin(t*3+i),i*4-6)
+            local pt=home+Vector3.new(14+math.floor((i-1)/3)*5,1.18+0.08*math.sin(t*3+i),((i-1)%3)*4-2)
             b.step(CFrame.lookAt(pt,pt+Vector3.new(-1,0,0.45)),t,true)
         end
         for _,player in Players:GetPlayers() do drawPlayer(player,t,dt) end
