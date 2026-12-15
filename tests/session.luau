@@ -19,7 +19,7 @@ local function signal()
         end,
     }
 end
-local events={}
+local events={Pressed=true}
 for name in string.gmatch("Activated Triggered InputBegan InputEnded WindowFocusReleased CharacterAdded CharacterRemoving PlayerRemoving PlayerAdded PromptShown PromptHidden OnServerEvent OnClientEvent PreRender PreSimulation Heartbeat","%w+") do
     events[name]=true
 end
@@ -39,6 +39,8 @@ function mt:__index(k)
     if events[k] then return self:GetPropertyChangedSignal(k) end
     if k=="AbsoluteSize" then return screen end
     if self.values[k]~=nil then return self.values[k] end
+    if k=="Position" and self.raw:IsA("Attachment") then return self.raw.CFrame.Position end
+    if k=="CurrentPhysicalProperties" then return r.PhysicalProperties.new(0.7,0.3,0.5,1,1) end
     local value=self.raw[k]
     if typeof(value)=="Instance" then return wrap(value) end
     return value
@@ -74,13 +76,22 @@ function methods:FireClient(target,...) if target==me then self.OnClientEvent:fi
 function methods:FireServer(...) self.OnServerEvent:fire(me,...) end
 function methods:Destroy() self.raw:Destroy() end
 function methods:Play() end
+function methods:Clone() return wrap(self.raw:Clone()) end
+function methods:GetNetworkPing() return 0.05 end
+function methods:GetPivot() return self.values.pivot or r.CFrame.identity end
 function methods:ScaleTo(_) end
 function methods:PivotTo(cf)
     assert(typeof(cf)=="CFrame")
+    self.values.pivot=cf
     local hrp=self:FindFirstChild("HumanoidRootPart")
     if hrp then hrp.Position=cf.Position end
 end
 function methods:IsA(class) return self.raw:IsA(class) end
+function methods:GetChildren()
+    local objects={}
+    for _,obj in self.raw:GetChildren() do table.insert(objects,wrap(obj)) end
+    return objects
+end
 function methods:GetDescendants()
     local objects={}
     for _,obj in self.raw:GetDescendants() do table.insert(objects,wrap(obj)) end
@@ -100,6 +111,10 @@ world.Gravity=196.2
 local players=new("Folder")
 local run=new("Folder")
 function run:IsStudio() return not live end
+function run:BindToRenderStep(_,_,fn) self.PreRender:Connect(fn) end
+world.values.CurrentCamera.CameraType=Enum.CameraType.Custom
+world.values.CurrentCamera.FieldOfView=70
+world.values.CurrentCamera.Parent=world
 local online={}
 function players:GetPlayers() return table.clone(online) end
 me=new("Player",players)
@@ -131,6 +146,7 @@ function db:UpdateAsync(key,fn)
 end
 local input=new("Folder")
 input.values.TouchEnabled=args[2]=="touch"
+input.values.PreferredInput=input.TouchEnabled and Enum.PreferredInput.Touch or Enum.PreferredInput.KeyboardAndMouse
 function input:GetFocusedTextBox() return nil end
 local space=false
 function input:IsKeyDown(code) return code==Enum.KeyCode.Space and space end
@@ -146,6 +162,7 @@ local function holdUp(pressed)
 end
 local services={
     Lighting=wrap(model:GetService("Lighting")),
+    Debris={AddItem=function(_,obj) obj:Destroy() end},
     ReplicatedStorage=wrap(model:GetService("ReplicatedStorage")),Players=players,RunService=run,UserInputService=input,
     HttpService={GenerateGUID=function() return tostring(now) end},
     DataStoreService={GetDataStore=function(_,name)
@@ -156,7 +173,7 @@ local services={
 }
 local shutdown
 local env={
-    game={GetService=function(_,k) return assert(services[k],k) end,BindToClose=function(_,fn) shutdown=fn end},
+    game={ReplicatedStorage=services.ReplicatedStorage,GetService=function(_,k) return assert(services[k],k) end,BindToClose=function(_,fn) shutdown=fn end},
     Instance={new=new},workspace=world,os={clock=function() return now end,time=function() return math.floor(now) end},
     time=function() return now end,task={wait=coroutine.yield,spawn=function(fn,...) fn(...) end,delay=function() end},
     TweenInfo={new=function() return {} end},
@@ -331,7 +348,7 @@ for _,size in {U.new(1280,720),U.new(390,764),U.new(760,323),U.new(320,520)} do
     assert(content.Store.Visible and not content.Rewards.Visible)
     card.Visit.Activated:fire()
     assert(content.Directory.Visible and not content.Collection.Visible)
-    assert(content.Directory.Title.Text=="暂无其他岛主在线")
+    assert(content.Directory.Title.Text=="暂无其他基地主人在线")
     card.Wings.Activated:fire()
     assert(content.Stages.Visible and content.Stages.Promote.Interactable)
     card.Close.Activated:fire()
@@ -386,22 +403,21 @@ run.PreSimulation:fire(0.1)
 assert(world:FindFirstChild("TrainingCurrent") and not hud:FindFirstChild("Training"))
 shared.Train:FireServer(true)
 assert(not char:GetAttribute("TrainingStart"))
--- Fly from the plaza toward the near side of the ring without touching a pad.
+-- Direct takeoff does not opt the player into training.
 char:SetAttribute("Launched",nil)
 hum.values.MoveDirection=V.new(0,0,1)
 holdUp(true)
 run.PreSimulation:fire(1/60)
 assert(root.FlightVelocity.Enabled and root.FlightVelocity.VectorVelocity.Y==28)
 hum.FloorMaterial=Enum.Material.Air
-for i=1,30 do
-    root.values.AssemblyLinearVelocity=root.FlightVelocity.VectorVelocity
-    root.Position+=root.AssemblyLinearVelocity*0.05
-    tick(0.05)
-    run.PreSimulation:fire(0.05)
-    if char:GetAttribute("TrainingStart") then break end
-end
+root.Position=ring.at(0).Position
+tick(0.4)
+run.PreSimulation:fire(0.05)
+assert(hud.RideCurrent.Visible and not char:GetAttribute("TrainingStart"))
+hud.RideCurrent.Activated:fire()
+run.PreSimulation:fire(0.05)
 assert(char:GetAttribute("Launched") and char:GetAttribute("TrainingStart"))
-assert(ring.inLane(root.Position) and root.TrainingHeading.Enabled)
+assert(ring.nearest(root.Position)<0.1 and root.TrainingHeading.Enabled)
 local activeSeconds=me:GetAttribute("FlightSeconds")
 local best=me:GetAttribute("BestHeight")
 local startCoins=me:GetAttribute("Coins")
@@ -420,7 +436,7 @@ local function orbit(steps)
         end
         now=baseTime
         tick(0.25)
-        local point=ring.pose(V.zero,ring.angle(start,now))
+        local point=ring.sample(now-start,char:GetAttribute("TrainingFrom")).Position
         if i>2 then assert((root.Position-point).Magnitude<1) end
     end
 end
@@ -438,17 +454,19 @@ run.PreSimulation:fire(0.1)
 assert(not char:GetAttribute("TrainingStart") and not root.TrainingHeading.Enabled and hum.AutoRotate)
 assert(root.Position==beforeExit and root.FlightVelocity.Enabled and root.FlightVelocity.VectorVelocity.X>0)
 tick(0.1)
-assert(not char:GetAttribute("TrainingStart"),"must leave the ring before rejoining")
+shared.Train:FireServer("join")
+assert(not char:GetAttribute("TrainingStart"),"rejoin cooldown")
 hum.values.MoveDirection=V.zero
-root.Position=V.new(0,ring.height,0)
-tick(0.2)
+root.Position=V.new(0,30,0)
+tick(0.4)
 -- A bird in transit must not be interrupted by the current.
 char:SetAttribute("Carrying",1)
-root.Position=ring.pose(V.zero,0)
-tick(0.1)
+root.Position=ring.at(0).Position
+shared.Train:FireServer("join")
 assert(not char:GetAttribute("TrainingStart") and char:GetAttribute("Carrying")==1)
 char:SetAttribute("Carrying",nil)
-tick(0.1)
+tick(0.4)
+shared.Train:FireServer("join")
 assert(char:GetAttribute("TrainingStart"))
 orbit(24)
 holdUp(true)
@@ -456,19 +474,21 @@ run.PreSimulation:fire(0.1)
 assert(not char:GetAttribute("TrainingStart") and root.FlightVelocity.VectorVelocity.Y==28)
 holdUp(false)
 assert(me:GetAttribute("TrainingProgress")==50)
-root.Position=V.new(0,ring.height+15,0)
+root.Position=ring.deck+V.new(0,3,0)
+hum.FloorMaterial=Enum.Material.Grass
 tick(1)
-root.Position=ring.pose(V.zero,math.pi)
-tick(0.1)
-assert(char:GetAttribute("TrainingStart"))
+shared.Train:FireServer("join")
+assert(char:GetAttribute("TrainingStart")>now and char:GetAttribute("TrainingFrom")==root.Position)
+orbit(4)
 root.Position=V.new(0,4,100)
-tick(2)
+tick(0.4)
+tick(0.4)
 assert(not char:GetAttribute("TrainingStart") and me:GetAttribute("TrainingProgress")==50)
 assert(root.Position==V.new(0,4,100))
 land()
 root.values.AssemblyLinearVelocity=V.zero
 run.PreSimulation:fire(0.2)
-print("Air ring OK: direct takeoff, automatic orbit, idle growth, steering exit, re-entry, carrying, no teleport")
+print("Air ring OK: direct takeoff, opt-in orbit, idle growth, steering exit, re-entry, carrying, deck approach, no teleport")
 if packaged then
     assert(world:GetAttribute("SkyboundOffline") and not db.User_42)
     shutdown()
@@ -476,6 +496,7 @@ if packaged then
     return
 end
 assert(db.User_42.profile.tier==2 and db.User_42.owner)
+tick(1.1) -- Flush the periodic wallet update before comparing the saved balance.
 local coins=me:GetAttribute("Coins")
 players.PlayerRemoving:fire(me)
 assert(not db.User_42.owner)
@@ -526,7 +547,13 @@ local function promptCount(garden)
     return n
 end
 assert(promptCount(world.Garden_43)==1 and promptCount(world.Garden_42)==7)
-assert(world.SkyboundVisuals:FindFirstChild("翡翠鹦鹉"))
+-- Wild parrots near the shared plaza have a nameplate. Perched parrots do not.
+local function perchedParrot()
+    for _,obj in world.SkyboundVisuals:GetChildren() do
+        if obj.Name=="翡翠鹦鹉" and not obj.Body:FindFirstChildOfClass("BillboardGui") then return obj end
+    end
+end
+assert(perchedParrot())
 local rev=me:GetAttribute("HomeRevision")
 shared.ManageHome:FireServer(rev,"remove",1)
 assert(me:GetAttribute("HomeRevision")==rev and other:GetAttribute("Income")==25)
@@ -547,11 +574,11 @@ card.Visit.Activated:fire()
 leave(other)
 tick(1.2)
 assert(not directory:FindFirstChild("Host_43") and not world:FindFirstChild("Garden_43"))
-assert(not world.SkyboundVisuals:FindFirstChild("翡翠鹦鹉"))
+assert(not perchedParrot())
 local replacement=join(44)
 assert(replacement:GetAttribute("HomePlot")==2 and replacement:GetAttribute("Income")==0)
 shared.VisitHome:FireServer(other)
-assert(card.Hint.Text:find("岛主已离开"))
+assert(card.Hint.Text:find("基地主人已离开"))
 tick(1.2)
 directory.Mine.Activated:fire()
 assert(not panel.Enabled and (root.Position-mine).Magnitude<20)
@@ -575,7 +602,15 @@ local guests={}
 for i=2,60 do
     local guest=join(100+i)
     assert(guest:GetAttribute("HomePlot")==i)
-    for j=1,i-1 do assert((life.plot(V.zero,i)-life.plot(V.zero,j)).Magnitude>58) end
+    local layout=env.require(shared.BaseLayout)
+    for j=1,i-1 do
+        local center=life.plot(V.zero,i)
+        if i<=layout.Count then
+            assert(layout.inside(center,i) and not layout.inside(center,j))
+        else
+            assert((center-life.plot(V.zero,j)).Magnitude>58)
+        end
+    end
     local character=new("Model",world)
     guest.values.Character=character
     local person=new("Humanoid",character)
@@ -651,6 +686,26 @@ root.Position=life.path(34,now+0.1,V.zero)
 tick(0.1)
 assert(char:GetAttribute("Carrying")==28)
 shared.Release:FireServer()
+-- Catch an actual creature on each new route, fly back across a zone
+-- boundary and release. The local player is alone at these heights.
+for index=37,#life.Paths do
+    local kind=life.Paths[index][1]
+    local zone=life.Species[kind].wingTheme
+    root.Position=life.path(index,now+0.75,V.zero)
+    world.CurrentCamera.CFrame=r.CFrame.new(root.Position)
+    tick(0.75)
+    assert(char:GetAttribute("Carrying")==kind)
+    local visuals=world.SkyboundVisuals
+    local marker=({"Honey","Spar","Petal","Thunder","Halo"})[zone]
+    assert(visuals.Wings.Fan:FindFirstChild(marker))
+    root.Position=V.new(0,if zone==1 then 540 else 140,0)
+    world.CurrentCamera.CFrame=r.CFrame.new(root.Position)
+    tick(0.4)
+    assert(visuals.Wings.Fan:FindFirstChild(marker))
+    shared.Release:FireServer()
+    tick(0.1)
+    assert(not char:GetAttribute("Carrying") and not visuals.Wings.Fan:FindFirstChild(marker))
+end
 hum.FloorMaterial=Enum.Material.Grass
 root.Position=expedition.Islands[1][2]+V.new(0,3,0)
 tick(0.1)
@@ -662,12 +717,66 @@ for i,island in expedition.Islands do
     assert(me:GetAttribute("Peak")==i)
 end
 print("Demo session OK: 10 islands, quests, daily, online gift, 6 shop toggles, exploration, high capture")
-for tier=1,8 do
-    local wings,step=env.require(shared.Plumage).wings(world,tier)
-    step(root,now,true,0.05)
-    step(root,now,false,0.05)
-    wings:Destroy()
+local art=env.require(shared.Plumage)
+local function sameColor(a,b)
+    return math.abs(a.R-b.R)+math.abs(a.G-b.G)+math.abs(a.B-b.B)<0.01
 end
+for id,s in life.Species do
+    local rank,tint=art.quality(id)
+    for _,shiny in {false,true} do
+        local bird,step,top=art.pet(world,id,0.91,shiny)
+        step(r.CFrame.identity,now,false)
+        step(r.CFrame.identity,now,true)
+        assert(bird.Name==s.name and bird:FindFirstChild("Body"))
+        if s.creature then
+            assert(top and top>1 and bird:FindFirstChild("Eye"))
+        else
+            assert(bird:FindFirstChild("Wing"))
+        end
+        assert(not bird.Body:FindFirstChildOfClass("SpecialMesh"))
+        assert(bird.Body.MaterialVariant=="Skybound_Studs_Trim")
+        assert((bird:FindFirstChild("Starlight")~=nil)==shiny)
+        assert((bird:FindFirstChild("Heart")~=nil)==(rank>=3))
+        if rank>=3 then assert(sameColor(bird.Heart.Color,tint)) end
+        bird:Destroy()
+    end
+end
+for tier=1,#life.Wings do
+    for _,lite in {false,true} do
+        local wings,step=art.wings(world,tier,true,lite,lite)
+        local fan=wings.Fan
+        local sail=fan:FindFirstChild("Sail")
+        if tier==5 or tier==7 then
+            assert(sail and sail.Shape==Enum.PartType.Wedge and fan:FindFirstChild("Rib"))
+        else
+            assert(fan:FindFirstChild("FlightFeather"))
+        end
+        assert((fan:FindFirstChild("Wingtip")==nil)==lite)
+        for zone,sky in expedition.Zones do
+            local id=({1,4,13,19,30})[zone]
+            local _,tint=art.quality(id)
+            step(root,now,true,0.4,sky[1],id)
+            assert(sameColor(fan.Plume.Color,sky[3]) and sameColor(fan.Gem.Color,tint))
+        end
+        step(root,now,false,0.4,199,nil)
+        assert(sameColor(fan.Plume.Color,expedition.Zones[1][3]))
+        assert(sameColor(fan.Gem.Color,lite and r.Color3.fromRGB(255,209,132) or life.Wings[tier].color))
+        wings:Destroy()
+        for zone,partName in {"Honey","Spar","Petal","Thunder","Halo"} do
+            local id=30+zone*3
+            local special,animate=art.wings(world,tier,false,lite,lite,life.Species[id].wingTheme)
+            assert(special.Fan:FindFirstChild(partName))
+            local _,tint=art.quality(id)
+            animate(root,now,true,0.4,0,id)
+            assert(sameColor(special.Fan.Gem.Color,tint))
+            assert(sameColor(special.Fan.Plume.Color,expedition.Zones[1][3]))
+            animate(root,now,false,0.4,2000,id)
+            assert(sameColor(special.Fan.Plume.Color,expedition.Zones[5][3]))
+            special:Destroy()
+        end
+    end
+end
+print("Plumage OK: 45 species, shiny variants, 5 carry themes, 8 tiers, lite and altitude")
 if not input.TouchEnabled then
     shutdown()
     assert(not db.User_42.owner and db.User_42.profile.tier==2)

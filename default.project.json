@@ -40,6 +40,9 @@
         "$ignoreUnknownInstances": true,
         "SkyboundFlight": {
           "$path": "src/client/SkyboundFlight.client.luau"
+        },
+        "SkyboundWorldAtmosphere": {
+          "$path": "src/client/SkyboundWorldAtmosphere.client.luau"
         }
       }
     }

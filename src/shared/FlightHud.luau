@@ -1,3 +1,4 @@
+local styles=require(script.Parent:WaitForChild("AirStyles"))
 local Input = game:GetService("UserInputService")
 local rgb = Color3.fromRGB
 local ink, snow, mint = rgb(15,33,56), rgb(241,251,255), rgb(92,241,209)
@@ -64,6 +65,7 @@ return function(playerGui)
     local gold = rgb(255,223,136)
     local mission=box(gui,"TextButton","Mission",16,76,260,48,ink,12)
     local expedition=require(script.Parent:WaitForChild("Expedition"))
+    local ascent=require(script.Parent:WaitForChild("WorldAscent"))
     mission.TextColor3,mission.TextSize=mint,14
     local burst=box(gui,"TextButton","Burst",0,0,102,42,ink,14)
     burst.AnchorPoint,burst.Position=Vector2.new(1,0),UDim2.new(1,-12,0,12)
@@ -197,7 +199,7 @@ return function(playerGui)
             refresh()
         end
         local step=player:GetAttribute("Step") or 0
-        local zone=expedition.Zones[expedition.zone(height)]
+        local zone=ascent.atPlayer(height) or expedition.Zones[expedition.zone(height)]
         local weather=expedition.weather(workspace:GetServerTimeNow(),height)
         mission.TextColor3=zone[3]
         mission.Text=zone[2].."   ·   "..weather.."   /   奖励\n"..(step<7 and ((step+1).."/7  "..expedition.Tasks[step+1]) or zone[4])
@@ -222,7 +224,9 @@ return function(playerGui)
             altitude.Text="已练 +"..trained().." / "..limit
             fill.Size,fill.BackgroundColor3=UDim2.fromScale(percent/100,1),gold
             hint.Text=string.format("训练效率 %d%%   ·   下次体力上限 +1   %d%%",speed,percent)
-            mission.Text="环形气流   ·   自动训练中\n"..(Input.TouchEnabled and "松开再推摇杆或点上升、俯冲飞出" or "松开再按方向键、空格或 Q 飞出")
+            local tier=styles.tier(player)
+            mission.TextColor3=styles[tier].shine
+            mission.Text="Lv."..tier.."  "..styles[tier].name.."   ·   自动训练中\n转向或点离开可退出，进度保留"
             return
         end
         hint.Text = player:GetAttribute("SaveState")=="loading" and "正在加载家园，完成后即可起飞" or (Input.TouchEnabled and route) or (not pet and time()<untilTime and message) or tips or controls

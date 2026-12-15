@@ -27,10 +27,17 @@ local function disk(name,y,d,h,color,solid)
     p.Color=color
     return p
 end
-disk("pCylinder1",7.78,60,2,rgb(102,186,156),true)
-disk("Rim",6.55,61,0.48,rgb(126,255,223),false).Material=enum.Material.Neon
-disk("Cliff",2.7,55,7,rgb(64,86,112),false)
-disk("Core",-2,41,4,rgb(50,63,98),false)
+-- The first six plots now share the plaza. Give them a solid floor in practice too.
+local shared=model:GetService("ReplicatedStorage").Skybound
+local layout=luau.load(shared.BaseLayout.Source,{environment={Vector3=roblox.Vector3,CFrame=roblox.CFrame}})()
+local diameter=2*layout.Radius
+disk("pCylinder1",7.78,diameter,2,rgb(102,186,156),true)
+disk("Rim",6.55,diameter+1,0.48,rgb(126,255,223),false).Material=enum.Material.Neon
+disk("Cliff",2.7,diameter-5,7,rgb(64,86,112),false)
+disk("Core",-2,diameter-19,4,rgb(50,63,98),false)
+-- The standalone build lacks the Studio-only sky templates and landmarks.
+local atmosphereClient=model:GetService("StarterPlayer").StarterPlayerScripts:FindFirstChild("SkyboundWorldAtmosphere")
+if atmosphereClient then atmosphereClient.Disabled=true end
 local env={workspace=world,offlinePackage=true}
 for _,key in {"CFrame","Color3","Vector3","UDim","UDim2","Enum","Instance"} do env[key]=roblox[key] end
 -- Use the project's original generator with a local scene and its own camera.

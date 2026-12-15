@@ -1,3 +1,4 @@
+local studs=require(script.Parent:WaitForChild("ClassicStuds"))
 -- Decorative stands are local. Only the foundation needs server physics.
 local player=game:GetService("Players").LocalPlayer
 local life=require(script.Parent:WaitForChild("SkyLife"))
@@ -5,8 +6,10 @@ local upgrades=require(script.Parent:WaitForChild("Upgrades"))
 local rgb,v=Color3.fromRGB,Vector3.new
 local navy,mint,lavender,gold=rgb(23,45,69),rgb(105,245,205),rgb(195,164,255),rgb(255,210,112)
 local garden={}
+local layout=require(script.Parent:WaitForChild('BaseLayout'))
 
-function garden.position(home,i)
+function garden.position(home,i,index)
+    if index and index<=layout.Count then return home+layout.rotation(index):VectorToWorldSpace(layout.slot(i)) end
     return home+v(i<=3 and 12 or 20,0,((i-1)%3-1)*8.5+(i<=3 and -2 or 2))
 end
 
@@ -23,9 +26,10 @@ return table.freeze({
             p.Parent=model
             return p
         end
-        local function stand(pos,d,accent,index,displayOnly)
+        local function stand(pos,d,accent,index,displayOnly,badge)
             local function disc(y,w,h,c)
                 local p=part("Base",v(h,w,w),CFrame.new(pos+v(0,y,0))*CFrame.Angles(0,0,math.pi/2),c)
+                if badge then p.Transparency=1 p.CastShadow=false end
                 p.Shape=Enum.PartType.Cylinder
                 return p
             end
@@ -49,13 +53,16 @@ return table.freeze({
             prompt.Triggered:Connect(function() open(index) end)
             return {text=text,ring=ring,prompt=prompt}
         end
-        local shrine=home+v(0,0,-19)
+        local number=owner and owner:GetAttribute("HomePlot")
+        local localBase=number and number<=layout.Count
+        local rot=localBase and layout.rotation(number) or CFrame.identity
+        local shrine=if localBase then home+rot:VectorToWorldSpace(v(20,0,0)) else home+v(0,0,-19)
         local altar=stand(shrine,7,lavender,owner and 0 or nil)
         altar.text.Text=owner and "家园传送" or "羽翼进阶"
         for _,side in {-1,1} do
             for n=1,4 do
                 local blade=part("Feather",v(3.75-0.4*n,0.52,0.48),
-                    CFrame.new(shrine+v(side*(2.15-0.3*n),4.6-0.66*n,0))*CFrame.Angles(0,0,side*0.65),
+                    CFrame.new(shrine)*rot*CFrame.Angles(0,localBase and math.pi/2 or 0,0)*CFrame.new(side*(2.15-0.3*n),4.6-0.66*n,0)*CFrame.Angles(0,0,side*0.65),
                     n%2==0 and lavender or mint)
                 Instance.new("SpecialMesh",blade).MeshType=Enum.MeshType.Sphere
             end
@@ -73,15 +80,17 @@ return table.freeze({
                     i%2==0 and mint or lavender)
                 gem.Material=Enum.Material.Neon
             end
+            studs.model(model,"Garden")
             model.Parent=workspace
             return function(enabled)
                 altar.prompt.Enabled,gate.prompt.Enabled=enabled,enabled
             end
         end
         for i=1,life.Slots+upgrades.Items.Slots.limit do
-            stands[i]=stand(garden.position(home,i),5.25,mint,i,owner~=player)
+            stands[i]=stand(garden.position(home,i,number),5.25,mint,i,owner~=player)
         end
         -- A path to the return gate and a small grove behind the owner's sign.
+        if not localBase then
         for step=-3,3 do
             local tile=part("Path",v(5.4,0.12,3.2),
                 CFrame.new(home+v(0,0.04,step*4))*CFrame.Angles(0,0.04*step,0),rgb(178,211,189))
@@ -97,14 +106,15 @@ return table.freeze({
                 crown.Shape=Enum.PartType.Ball
             end
         end
-        local sign=stand(home+v(-13,0,0),6,gold,nil,true)
-        sign.text.Parent.MaxDistance=90
+        end
+        local sign=stand(home+rot:VectorToWorldSpace(localBase and v(-22,0,0) or v(-13,0,0)),6,localBase and Color3.fromHex(layout.Colors[number]) or gold,nil,true,localBase)
+        sign.text.Parent.MaxDistance=owner==player and 120 or 56
         sign.text.Parent.Size=UDim2.fromOffset(220,50)
         sign.text.TextTruncate=Enum.TextTruncate.AtEnd
         local function refresh(enabled)
             altar.prompt.Enabled=enabled
             local title=owner==player and "我的家园" or ("@"..owner.Name)
-            sign.text.Text=title.."  ·  "..owner:GetAttribute("HomePlot").." 号岛\n+"..(owner:GetAttribute("Income") or 0).." 金币/s"
+            sign.text.Text=title.."  ·  "..owner:GetAttribute("HomePlot").." 号基地\n+"..(owner:GetAttribute("Income") or 0).." 金币/s"
             for i,row in stands do
                 if row.prompt then row.prompt.Enabled=enabled end
                 local locked=i>upgrades.value(owner,"Slots")
@@ -124,6 +134,7 @@ return table.freeze({
                 end
             end
         end
+        studs.model(model,"Garden")
         model.Parent=workspace
         return model,refresh
     end,

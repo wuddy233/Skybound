@@ -3,6 +3,7 @@ local Input = game:GetService("UserInputService")
 local Run = game:GetService("RunService")
 local shared = script.Parent
 local upgrades = require(shared:WaitForChild("Upgrades"))
+local air=require(shared:WaitForChild("AirStyles"))
 local rgb = Color3.fromRGB
 local ink, slate, soft = rgb(13,30,52),rgb(28,52,79),rgb(172,196,218)
 local snow, mint, gold = rgb(245,251,255),rgb(103,237,205),rgb(255,211,105)
@@ -84,7 +85,7 @@ return function(home)
             if not cost then return end
             local balance=player:GetAttribute("Coins") or 0
             if balance < cost then
-                note("还差 "..(cost-balance).." 金币，交付飞鸟可持续赚取金币",gold)
+                note("还差 "..(cost-balance).." 金币，交付宠物可持续赚取金币",gold)
                 return
             end
             pending=key
@@ -158,6 +159,14 @@ return function(home)
             row.level.Text=string.format("等级 %d/%d",current,item.limit)
             for n,pip in row.pips do pip.BackgroundColor3=n<=current and mint or rgb(63,93,123) end
             row.effect.Text=(cost and (value.."  →  "..(value+item.step)) or tostring(value)).." "..item.unit
+            if key=="Training" then
+                local theme=air[current+1]
+                row.level.Text=string.format("Lv.%d  %s",current+1,theme.name)
+                row.level.TextColor3=theme.shine
+                row.level.TextScaled=true
+                if cost then row.effect.Text=value.."% → "..(value+item.step).."%  "..air[current+2].name end
+                row.effect.TextScaled=true
+            end
             local canBuy=cost and cost<=coins
             row.action.BackgroundColor3=canBuy and gold or rgb(44,70,98)
             row.action.TextColor3=canBuy and ink or (cost and soft or mint)
@@ -167,7 +176,7 @@ return function(home)
         if time()>=noticeUntil then
             local income=player:GetAttribute("Income") or 0
             info.TextColor3=soft
-            info.Text=income>0 and ("家园每秒产出 "..income.." 金币") or "交付飞鸟并放入生产栏赚取金币"
+            info.Text=income>0 and ("家园每秒产出 "..income.." 金币") or "交付宠物并放入生产栏赚取金币"
             if player:GetAttribute("SaveState")=="practice" then info.Text..="  ·  练习模式" end
         end
     end
@@ -200,7 +209,11 @@ return function(home)
         pending=nil
         if status=="ok" then
             feedback(upgrades.Items[key].name.."  +"..upgrades.Items[key].step,gold,true)
-            note(string.format("%s已升至 %d 级，花费 %d 金币",upgrades.Items[key].name,level,cost),mint)
+            if key=="Training" then
+                note("解锁 Lv."..(level+1).."  "..air[level+1].name.."  ·  前往青色训练台试飞",mint)
+            else
+                note(string.format("%s已升至 %d 级，花费 %d 金币",upgrades.Items[key].name,level,cost),mint)
+            end
         else
             local errors={far="请回到升级台旁",poor="金币不足",max="已经满级",changed="等级已变更，请重新选择"}
             note(errors[status] or "请重试",gold)

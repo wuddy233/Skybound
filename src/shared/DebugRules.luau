@@ -23,7 +23,7 @@ Rules.items = {
     WingTier = {name="羽翼阶数", min=1, max=#life.Wings, profile="tier"},
 }
 Rules.fields = {"Height", "WingTier", "Carrying", "Coins", "Feathers", "Trained"}
-Rules.names = {Height="高度", WingTier="羽翼阶数", Carrying="携带鸟 (1/0)", Coins="金币", Feathers="羽毛", Trained="训练加成"}
+Rules.names = {Height="高度", WingTier="羽翼阶数", Carrying="携带宠物 (1/0)", Coins="金币", Feathers="羽毛", Trained="训练加成"}
 Rules.operators = {">=", "<=", "=", ">", "<", "~="}
 Rules.limit = 3
 local compare = {
@@ -53,7 +53,7 @@ function Rules.validate(key, value, conditions)
             return nil, "请检查条件和阈值"
         end
         if c.field=="Carrying" and c.value~=0 and c.value~=1 then
-            return nil, "携带鸟请填 1（有）或 0（无）"
+            return nil, "携带宠物请填 1（有）或 0（无）"
         end
         clean[i] = {field=c.field, op=c.op, value=c.value}
         count+=1

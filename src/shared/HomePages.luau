@@ -39,7 +39,7 @@ return function(scroll,box,note,hide)
             local hint=bird.hidden and "    进入 65 studs 内可见" or "    带回一只即可点亮"
             row.detail.Text=row.range..(known and ("    +"..bird.income.." 金币/s    "..bird.seconds.."s/羽") or hint)
         end
-        heading.Text=(total==#cards and "全图鉴达成" or "飞鸟图鉴").."   "..total.." / "..#cards
+        heading.Text=(total==#cards and "全图鉴达成" or "天空图鉴").."   "..total.." / "..#cards
         fill.Size=UDim2.fromScale(total/#cards,1)
         return book.Size.Y.Offset
     end
@@ -55,8 +55,8 @@ return function(scroll,box,note,hide)
     visit.OnClientEvent:Connect(function(result)
         if result=="ok" then hide()
         elseif result=="training" then note("请先退出环形气流训练")
-        elseif result=="gone" then note("岛主已离开，请选择其他家园")
-        else note("请先落地，交付或放飞携带的鸟后再传送") end
+        elseif result=="gone" then note("基地主人已离开，请选择其他家园")
+        else note("请先落地，交付或放飞携带的宠物后再传送") end
     end)
     local own=box(directory,"TextButton","Mine",0,2,202,48,mint,"我的家园",16,ink)
     local hub=box(directory,"TextButton","Hub",210,2,202,48,gold,"返回广场",16,ink)
@@ -66,7 +66,7 @@ return function(scroll,box,note,hide)
     local rows={}
     local function destinations()
         local index=me:GetAttribute("HomePlot")
-        own.Text=index and ("我的家园  ·  "..index.." 号岛") or "分配中…"
+        own.Text=index and ("我的家园  ·  "..index.." 号基地") or "分配中…"
         local owners,present={},{}
         for _,owner in players:GetPlayers() do
             if owner~=me and owner:GetAttribute("HomePlot") then
@@ -81,7 +81,7 @@ return function(scroll,box,note,hide)
                 rows[owner]=nil
             end
         end
-        title.Text=#owners>0 and ("可拜访的家园  ·  "..#owners) or "暂无其他岛主在线"
+        title.Text=#owners>0 and ("可拜访的家园  ·  "..#owners) or "暂无其他基地主人在线"
         for i,owner in owners do
             local row=rows[owner]
             if not row then
@@ -95,7 +95,7 @@ return function(scroll,box,note,hide)
                 rows[owner]=row
             end
             row.frame.Position=UDim2.fromOffset(0,104+(i-1)*70)
-            row.name.Text=present[owner].." 号岛   @"..owner.Name
+            row.name.Text=present[owner].." 号基地   @"..owner.Name
             row.stats.Text=string.format("羽翼 %d 阶     +%d 金币/s",owner:GetAttribute("WingTier") or 1,owner:GetAttribute("Income") or 0)
         end
         directory.Size=UDim2.fromOffset(412,106+#owners*70)

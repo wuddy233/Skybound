@@ -1,3 +1,4 @@
+local studs=require(game:GetService("ReplicatedStorage"):WaitForChild("Skybound"):WaitForChild("ClassicStuds"))
 -- Construct the extension once before the launch script indexes the pads.
 local expedition=require(game:GetService("ReplicatedStorage"):WaitForChild("Skybound"):WaitForChild("Expedition"))
 local v,cf,rot,rgb=Vector3.new,CFrame.new,CFrame.Angles,Color3.fromRGB
@@ -86,6 +87,7 @@ return function(course)
                 end
             end
         end
+        studs.model(island,"Course")
         island.Parent=course
     end
 end

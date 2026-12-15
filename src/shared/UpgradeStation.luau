@@ -1,3 +1,4 @@
+local studs=require(script.Parent:WaitForChild("ClassicStuds"))
 -- A local, non-colliding landmark. The server checks the same position independently.
 local upgrades = require(script.Parent:WaitForChild("Upgrades"))
 local rgb, cf, rot = Color3.fromRGB, CFrame.new, CFrame.Angles
@@ -59,6 +60,7 @@ return function(home)
     prompt.Parent=pad
     prompt.PromptShown:Connect(function() label.Enabled=false end)
     prompt.PromptHidden:Connect(function() label.Enabled=true end)
+    studs.model(model,"Shop")
     model.Parent=workspace
     return prompt
 end

@@ -14,12 +14,13 @@ task.spawn(function()
 end)
 task.spawn(function() require(shared:WaitForChild("UpgradePanel"))(home) end)
 local ring=require(shared:WaitForChild("WindRing"))
-local drawCurrent=ring.build(home)
+local drawCurrent=require(shared:WaitForChild("AirPilot"))(home)
 local train=shared:WaitForChild("Train")
 local function capacity()
     return life.capacity(player:GetAttribute("WingTier") or 1)+(player:GetAttribute("Trained") or 0)
 end
 local expedition=require(shared:WaitForChild("Expedition"))
+local ascent=require(shared:WaitForChild("WorldAscent"))
 local nextIsland={SkyboundCourse="A"}
 for i,item in expedition.Islands do
     local following=expedition.Islands[i+1]
@@ -30,9 +31,23 @@ input.InputBegan:Connect(function(key,processed)
     if not processed and key.KeyCode==Enum.KeyCode.R then held.Burst=true end
 end)
 local directions = {"正前", "右前", "右侧", "右后", "后方", "左后", "左侧", "左前"}
+local layout=require(shared:WaitForChild('BaseLayout'))
 local target
 local function routeTo(pos, height, carrying)
+    if not carrying then
+        local guide=ascent.guide(pos-home,height)
+        if guide then return guide end
+    end
     local goal = carrying and home or (target and course:GetAttribute(target))
+    local plot=player:GetAttribute("HomePlot")
+    local mine=false
+    if carrying and plot and plot<=layout.Count then
+        local myBase=life.plot(home,plot)
+        if (pos-myBase).Magnitude<(pos-home).Magnitude then
+            mine=true
+            goal=myBase
+        end
+    end
     if not goal then return end
     local delta = (goal-pos) * Vector3.new(1,0,1)
     local distance = math.round(delta.Magnitude)
@@ -42,6 +57,10 @@ local function routeTo(pos, height, carrying)
     local angle = math.atan2(delta:Dot(right),delta:Dot(forward))
     local dir = directions[math.round(angle*4/math.pi)%8+1]
     if carrying then
+        if mine then
+            if layout.inside(pos-home,plot) then return "我的基地上方   ·   落地交付" end
+            return string.format("%d 号基地   ·   %s %d   ·   落地交付",plot,dir,distance)
+        end
         if distance <= 23 then return "广场上方   ·   降落到圆台交付" end
         return string.format("返回广场   ·   %s %d   ·   高度 %d",dir,distance,math.max(0,math.round(height)))
     end
@@ -134,6 +153,7 @@ local lastUpdate = 0
 run.PreSimulation:Connect(function(dt)
     if not root or not root.Parent or not humanoid.Parent or humanoid.Health <= 0 or humanoid.Sit then
         leaveCurrent()
+        drawCurrent(workspace:GetServerTimeNow(),999,true,false,nil,nil)
         if velocity then velocity.Enabled = false end
         mode = "地面"
         return
@@ -160,13 +180,18 @@ run.PreSimulation:Connect(function(dt)
         end
     end
     local orbiting=start~=nil and start~=releasedPhase
-    drawCurrent(now,offset.Magnitude,player:GetAttribute("Lite"),orbiting)
+    drawCurrent(now,offset.Magnitude,player:GetAttribute("Lite"),orbiting,offset,start)
     if orbiting then
-        local point,dir=ring.pose(home,ring.angle(start,now))
-        local errorVector=point-root.Position
-        local correction=errorVector*math.min(6,30/math.max(0.1,errorVector.Magnitude))
-        velocity.VectorVelocity=dir*(2*math.pi*ring.radius/ring.lap)+correction
-        facing.CFrame=CFrame.lookAt(Vector3.zero,dir)*CFrame.Angles(0,0,-0.18)
+        local phase=now-start
+        local from=character:GetAttribute("TrainingFrom")
+        local pose=ring.sample(phase,from)
+        local step=math.clamp(dt,.008,.05)
+        local ahead=ring.sample(phase+step,from)
+        local errorVector=pose.Position-offset
+        local correction=errorVector*math.min(10,57/math.max(0.1,errorVector.Magnitude))
+        velocity.VectorVelocity=(ahead.Position-pose.Position)/step+correction
+        velocity.MaxForce=root.AssemblyMass*900
+        facing.CFrame=pose.Rotation*CFrame.Angles(-.89,0,0)
         velocity.Enabled,facing.Enabled=true,true
         mode,power,held.Burst="气流训练",capacity(),false
         lastUpdate+=dt
@@ -204,7 +229,7 @@ run.PreSimulation:Connect(function(dt)
         if landing then
             local island=expedition.Islands[landing]
             tips=nextIsland[island[1]] and ("已抵达 "..island[1].." 岛  ·  按住上升继续飞行") or "天顶 J 岛  ·  4000 studs 达成！"
-        elseif root.Position.Z>=life.plot(home,1).Z-life.HomeRadius then
+        elseif root.Position.Z>=life.plot(home,layout.Count+1).Z-life.HomeRadius then
             tips = "可直接起飞，或从互访返回广场"
         elseif nextWing and (player:GetAttribute("Feathers") or 0)>=nextWing.cost and life.atHome(player,home) then
             tips = "羽毛够了！打开家园 → 羽翼，消耗 "..nextWing.cost.." 根进阶"
@@ -212,7 +237,7 @@ run.PreSimulation:Connect(function(dt)
             and (player:GetAttribute("Coins") or 0) >= upgrades.Items.Launch.price then
             tips = "金币够了！前往金色升级台提升蹦床高度"
         else
-            tips = power < capacity() and "落地恢复体力" or (input.TouchEnabled and "按住上升起飞，飞入光环训练" or "按住空格起飞，飞入光环训练")
+            tips = power < capacity() and "落地恢复体力" or (input.PreferredInput==Enum.PreferredInput.Touch and "按住上升起飞，青色训练台可练体力" or "空格起飞  ·  青色训练台按 F 训练")
         end
     elseif mode == "弹射" or mode == "滑翔" or mode == "上升" or mode == "俯冲" then
         climb=climb and not dive
@@ -227,6 +252,11 @@ run.PreSimulation:Connect(function(dt)
         if boost then tips="疾风加速中"
         elseif wind>0 then tips="上升气流  ·  按住上升加速" end
         local cost=climb and tuned("ClimbCost",cfg.ClimbCost,height) or tuned("GlideCost",cfg.GlideCost,height)
+        -- Only the marked vertical current above the plaza helps climbers.
+        if climb and ascent.updraft(offset,height) then
+            cost *= ascent.currentCost
+            if not boost then tips="世界树上升气流  ·  持续上升省体力" end
+        end
         power = math.max(0, power - dt * cost)
         if power <= 0 then
             mode = "下坠"
@@ -245,7 +275,10 @@ run.PreSimulation:Connect(function(dt)
         local id = character:GetAttribute("Carrying")
         if id or (mode ~= "地面" and mode ~= "下坠") then route = routeTo(root.Position,height,id) end
         if id then
-            tips = (character:GetAttribute("Radiant") and "闪耀 " or "已捕捉 ")..life.Species[id].name.."   ·   回广场交付"
+            local species=life.Species[id]
+            local theme=expedition.CreatureWings[species.wingTheme]
+            tips = (character:GetAttribute("Radiant") and "闪耀 " or "已捕捉 ")..species.name
+                ..(theme and "  ·  "..theme or "").."  ·  回广场交付"
         end
         display(mode,math.max(0,height),power,capacity(),tips,route,id and life.Species[id].name)
         if tuning then tuning.update(height) end

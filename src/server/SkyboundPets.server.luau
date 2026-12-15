@@ -2,11 +2,15 @@ local Players=game:GetService("Players")
 local studio=game:GetService("RunService"):IsStudio()
 local http=game:GetService("HttpService")
 local shared=game:GetService("ReplicatedStorage"):WaitForChild("Skybound")
+local studs=require(shared:WaitForChild("ClassicStuds"))
 local life=require(shared:WaitForChild("SkyLife"))
 local upgrades=require(shared:WaitForChild("Upgrades"))
 local economy=require(script.Parent:WaitForChild("Economy"))
 local Data=require(script.Parent:WaitForChild("SkyboundData"))
 local home=workspace:WaitForChild("SkyboundCourse"):GetAttribute("Home")
+-- The editor shows a sample circuit. Each player draws the tier they own.
+local preview=workspace:FindFirstChild("AirCurrentPreview")
+if preview then preview:Destroy() end
 local function create(class,name)
     local obj=Instance.new(class)
     obj.Name,obj.Parent=name,shared
@@ -27,6 +31,7 @@ local sessions={}
 local function today()
     return math.floor(os.time()/86400)+1
 end
+local layout=require(shared:WaitForChild("BaseLayout"))
 local plots={}
 -- Keep empty foundations until shutdown so guests never lose their footing.
 local foundations=Instance.new("Folder")
@@ -35,7 +40,7 @@ local function claimPlot(player)
     local index=1
     while plots[index] do index+=1 end
     local name="Plot"..index
-    if not foundations:FindFirstChild(name) then
+    if index>layout.Count and not foundations:FindFirstChild(name) then
         local center=life.plot(home,index)
         local island=Instance.new("Model")
         island.Name=name
@@ -46,6 +51,7 @@ local function claimPlot(player)
             p.CFrame=CFrame.new(center+Vector3.yAxis*y)*CFrame.Angles(0,0,math.pi/2)
             p.Material,p.Color=material,color
             p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery=true,solid,false,solid
+            studs.apply(p,solid and "Meadow" or material==Enum.Material.Slate and "Rock" or "Block")
             p.Parent=island
         end
         layer(-0.8,58,1.6,Color3.fromRGB(75,156,139),true,Enum.Material.Grass)
@@ -53,6 +59,9 @@ local function claimPlot(player)
         layer(-4,55,4,Color3.fromRGB(40,70,93),false,Enum.Material.Slate)
         layer(-7.5,44,3,Color3.fromRGB(26,48,74),false,Enum.Material.Slate)
         island.Parent=foundations
+    end
+    if index<=layout.Count then
+        workspace:SetAttribute("SkyPlot"..index,player.UserId)
     end
     plots[index]=player
     player:SetAttribute("HomePlot",index)
@@ -150,10 +159,10 @@ local function stopTraining(player,s)
     local state=s.training
     if not state then return end
     s.training=nil
-    -- Re-arm only after leaving the wind, even if the pilot is flying tangentially.
-    s.leftRing=state.model
+    s.rejoinAt=os.clock()+.35
     trainingStats(player,s.profile)
     state.model:SetAttribute("TrainingStart",nil)
+    state.model:SetAttribute("TrainingFrom",nil)
 end
 local function finish(player)
     local s=sessions[player]
@@ -161,6 +170,7 @@ local function finish(player)
     s.closing=true
     if not s.profile then return end -- start() releases late loads.
     stopTraining(player,s)
+    if s.plot<=layout.Count then workspace:SetAttribute("SkyPlot"..s.plot,nil) end
     plots[s.plot]=nil
     player:SetAttribute("HomePlot",nil)
     settle(player,s)
@@ -212,25 +222,32 @@ local function active(player)
     local s=sessions[player]
     if s and s.profile and not s.closing and not s.lost then return s end
 end
--- Entry is automatic and uses the server's observed position. The client
--- can only release its current orbit, never start training from elsewhere.
-train.OnServerEvent:Connect(function(player,phase)
+-- Only the server picks an entry point and awards elapsed training time.
+train.OnServerEvent:Connect(function(player,action)
     local s=active(player)
-    if s and s.training and s.training.phase==phase then stopTraining(player,s) end
-end)
-
-local function enterCurrent(player,s,model,offset,now)
-    if economy.train(s.profile,0) then
-        s.leftRing=model
-        train:FireClient(player,"full")
+    if not s then return end
+    if s.training then
+        if action==s.training.phase then stopTraining(player,s) end
         return
     end
-    local angle=math.atan2(offset.Z,offset.X)
-    local start=now-angle*ring.lap/(2*math.pi)
-    s.training={model=model,last=math.floor(now*1000),issued=now,phase=start}
+    if action~="join" or os.clock()<(s.rejoinAt or 0) then return end
+    s.rejoinAt=os.clock()+.3
+    local model=player.Character
+    local hum=model and model:FindFirstChildOfClass("Humanoid")
+    local root=model and model:FindFirstChild("HumanoidRootPart")
+    if not root or not hum or hum.Health<=0 or hum.Sit or model:GetAttribute("Carrying") then return end
+    local p=root.Position-home
+    local phase,deck=ring.entry(p,1.5)
+    if not phase or (not deck and hum.FloorMaterial~=Enum.Material.Air) then return end
+    if economy.train(s.profile,0) then train:FireClient(player,"full") return end
+    local now=workspace:GetServerTimeNow()
+    local start=deck and now+ring.approach or now-phase
+    s.training={model=model,last=math.floor(now*1000),issued=now,phase=start,from=deck and p or nil}
     s.lastFlight=nil
+    model:SetAttribute("Launched",true)
+    model:SetAttribute("TrainingFrom",s.training.from)
     model:SetAttribute("TrainingStart",start)
-end
+end)
 
 local function updateTraining(player,s,now)
     local state=s.training
@@ -238,18 +255,27 @@ local function updateTraining(player,s,now)
     local root=model and model:FindFirstChild("HumanoidRootPart")
     local hum=model and model:FindFirstChildOfClass("Humanoid")
     if model~=state.model or not root or not hum or hum.Health<=0 or hum.Sit
-        or model:GetAttribute("Carrying") or hum.FloorMaterial~=Enum.Material.Air then
+        or model:GetAttribute("Carrying") or (now-state.issued>0.65 and hum.FloorMaterial~=Enum.Material.Air) then
         stopTraining(player,s)
         return
     end
-    local expected=ring.pose(home,ring.angle(state.phase,now))
+    local phase=now-state.phase
+    local expected=home+ring.sample(phase,state.from).Position
     local ms=math.floor(now*1000)
     local elapsed=ms-state.last
     state.last=ms
-    if not ring.inLane(root.Position-home) or (root.Position-expected).Magnitude>11 then
-        if now-state.issued>0.65 then stopTraining(player,s) end
-        return
+    if phase<0 then return end
+    local delta=(root.Position-expected).Magnitude
+    if delta>12 then
+        -- Allow transit delay on the fast descent, without awarding time off the path.
+        local lag=math.min(.29,player:GetNetworkPing()+.07)
+        if (root.Position-home-ring.at(phase-lag).Position).Magnitude>10 then
+            state.missedAt=state.missedAt or now
+            if now-state.issued>.72 and now-state.missedAt>.32 then stopTraining(player,s) end
+            return
+        end
     end
+    state.missedAt=nil
     if elapsed<=0 then return end
     local p=s.profile
     local full=economy.train(p,math.min(elapsed,500))
@@ -349,14 +375,19 @@ visit.OnServerEvent:Connect(function(player,target)
         return
     end
     local center=home
+    local landed
     if target~="Hub" then
         local owner=active(target)
         if not owner then visit:FireClient(player,"gone") return end
         center=life.plot(home,owner.plot)
+        if owner.plot<=layout.Count then
+            local spawn=center+Vector3.new(0,4,0)
+            landed=CFrame.lookAt(spawn,home+Vector3.new(0,4,0))
+        end
     end
     model:SetAttribute("Launched",nil)
     root.AssemblyLinearVelocity,root.AssemblyAngularVelocity=Vector3.zero,Vector3.zero
-    model:PivotTo(CFrame.new(center+Vector3.new(0,4,14)))
+    model:PivotTo(landed or CFrame.new(center+Vector3.new(0,4,14)))
     visit:FireClient(player,"ok")
 end)
 buy.OnServerEvent:Connect(function(player,key,expected)
@@ -420,13 +451,6 @@ local function update(player,session,now)
     end
     session.grounded=not airborne
     local flying=launched and airborne
-    if session.leftRing and (session.leftRing~=model or not ring.inLane(offset,2)) then
-        session.leftRing=nil
-    end
-    if flying and not session.leftRing and not model:GetAttribute("Carrying") and ring.inLane(offset) then
-        enterCurrent(player,session,model,offset,now)
-        if session.training then return end
-    end
     if flying and session.lastFlight then
         session.flight=(session.flight or 0)+math.min(0.25,now-session.lastFlight)
         local seconds=math.floor(session.flight)

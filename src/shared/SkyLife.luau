@@ -45,9 +45,11 @@ end
 function Life.capacity(tier)
     return Life.Wings[tier].stamina
 end
--- Keep the original flight course in front of the plaza. Number plots
--- from the centre outwards, leaving the existing scenery clear.
+local layout=require(script.Parent:WaitForChild("BaseLayout"))
+-- First six owners live on the common island. Overflow keeps the original per-player islands.
 function Life.plot(home,index)
+    if index<=layout.Count then return layout.frame(home,index).Position end
+    index-=layout.Count
     local column=(index-1)%9
     local x=math.ceil(column/2)*(column%2==1 and -1 or 1)
     return home+Vector3.new(x*64,0,180+math.floor((index-1)/9)*64)
@@ -75,6 +77,10 @@ function Life.atHome(player,home)
         return d.Y>0 and d.Y<8 and Vector2.new(d.X,d.Z).Magnitude<=Life.HomeRadius
     end
     local index=player:GetAttribute("HomePlot")
-    return near(home) or (index~=nil and near(Life.plot(home,index)))
+    if near(home) then return true end
+    if not index then return false end
+    if index>layout.Count then return near(Life.plot(home,index)) end
+    local delta=root.Position-home
+    return delta.Y>0 and delta.Y<8 and layout.inside(delta,index)
 end
 return Life

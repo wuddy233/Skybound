@@ -10,7 +10,7 @@ local upgrades = {
         Speed = {name="飞行速度", base=flight.Speed, step=3, price=300, limit=8, unit="studs/s"},
         Radius = {name="捕捉范围", base=life.Radius, step=1, price=500, limit=6, unit="studs"},
         Regen = {name="体力恢复", base=flight.Regen, step=5, price=800, limit=5, unit="点/秒"},
-        Training = {name="气流训练", base=100, step=25, price=50, limit=4, unit="%"},
+        Training = {name="气流训练", base=100, step=25, price=50, limit=8, unit="%"},
         Slots = {name="宠物生产栏", base=life.Slots, step=1, price=2500, limit=3, unit="栏"},
     },
 }

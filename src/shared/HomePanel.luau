@@ -145,7 +145,7 @@ return function(home)
                 or not atHome and "当前仅可查看，请返回广场或自己的家园操作"
                 or pending and "处理中…"
                 or page=="pets" and "先选栏位，再点放入或替换。手动操作会关闭自动安排。"
-                or "生产中的飞鸟持续产出羽毛，进阶后体力上限提高。"
+                or "生产中的宠物持续产出羽毛，进阶后体力上限提高。"
         end
         local height=extraPages(page)
         local journalHeight=journal(page)
@@ -173,7 +173,7 @@ return function(home)
             local enabled=player:GetAttribute("AutoEquip")
             auto.Text=enabled and "自动择优 · 已开启" or "开启自动择优"
             auto.TextColor3=enabled and mint or soft
-            remove.Text=occupied and ("收回 "..selected.." 号栏的鸟") or "当前栏位空闲"
+            remove.Text=occupied and ("收回 "..selected.." 号栏的宠物") or "当前栏位空闲"
             remove.TextColor3=occupied and snow or soft
             remove.Interactable=occupied and not pending
             title.Text="宠物背包  ·  共 "..attr("Delivered").." 只      选中 "..selected.." 号栏"
@@ -263,7 +263,7 @@ return function(home)
                 note(action=="auto" and "自动安排设置已更新" or "生产栏已更新，已切换为手动安排")
             end
         else
-            local hints={poor="羽毛不足",max="已满阶",missing="没有空闲的同种飞鸟",far="请先返回家园",locked="栏位尚未解锁",changed="状态已变化，请重新选择"}
+            local hints={poor="羽毛不足",max="已满阶",missing="没有空闲的同种宠物",far="请先返回家园",locked="栏位尚未解锁",changed="状态已变化，请重新选择"}
             note(hints[result] or "请稍后重试")
         end
         if screen.Enabled then render() end

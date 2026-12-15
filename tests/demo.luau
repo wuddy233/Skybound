@@ -9,18 +9,24 @@ local function check(value)
     count+=1
     assert(value,"Demo check "..count.." failed")
 end
-local zones={0,0,0,0,0}
+local zones,creatures={0,0,0,0,0},{0,0,0,0,0}
 local seen={}
 for i,path in life.Paths do
     local kind=path[1]
     local zone=expedition.zone(path[2].Y)
     if not seen[kind] then zones[zone]+=1 end
+    local pet=life.Species[kind]
+    if pet.creature then
+        check(kind>30 and pet.wingTheme==zone and expedition.CreatureWings[zone]~=nil)
+        creatures[zone]+=1
+    end
     seen[kind]=true
     local position,dir=life.path(i,127,v.zero)
     check((position-path[2]).Magnitude<20 and dir.Magnitude>0.99)
 end
-for _,n in zones do check(n==6) end
-check(#life.Species==30 and #expedition.Islands==10)
+for i,n in zones do check(n==9 and creatures[i]==3) end
+check(#life.Species==45 and #life.Paths==51 and #expedition.Islands==10)
+check(life.Species[30].name=="天穹凤凰" and life.Paths[36][1]==30)
 check(expedition.weather(120,1500)=="雷雨" and expedition.weather(120,100)=="顺风")
 check(expedition.weather(240,100)=="星辉")
 check(expedition.wind(expedition.Islands[2][2])==20)

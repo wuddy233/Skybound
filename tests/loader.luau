@@ -9,7 +9,7 @@ local function loadModule(name)
     local path="src/shared/"..name..".luau"
     if not fs.isFile(path) then path="src/server/"..name..".luau" end
     local env={
-        Color3=roblox.Color3,Vector3=roblox.Vector3,Vector2=roblox.Vector2,Enum=roblox.Enum,
+        Color3=roblox.Color3,Vector3=roblox.Vector3,Vector2=roblox.Vector2,Enum=roblox.Enum,CFrame=roblox.CFrame,
         game={GetService=function() return {WaitForChild=function() return folder end} end},script={Parent=folder},require=loadModule,
     }
     local value=luau.load(fs.readFile(path),{debugName=path,environment=env})()

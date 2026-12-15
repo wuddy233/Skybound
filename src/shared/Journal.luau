@@ -68,7 +68,7 @@ return function(scroll,box,note)
             local step=attr("Step")
             local peak=expedition.Islands[attr("Peak")]
             heading.Text="飞行手册    "..step.." / 7     ·     登岛 "..(peak and peak[1] or "—").."     ·     飞行 "..attr("FlightSeconds").." 秒"
-            goal.Text=expedition.Tasks[step+1] or (attr("Peak")==#expedition.Islands and "天顶已抵达，继续收集飞鸟！" or "教学完成，挑战天顶 J 岛！")
+            goal.Text=expedition.Tasks[step+1] or (attr("Peak")==#expedition.Islands and "天顶已抵达，继续收集宠物！" or "教学完成，挑战天顶 J 岛！")
             fill.Size=UDim2.fromScale(step/7,1)
             local day,claimed=attr("Day"),attr("ClaimDay")
             local streak=attr("Streak")
